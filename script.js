@@ -1,30 +1,41 @@
-/* Tri Nguyen — a scroll film.
- * One carbon atom on a fixed canvas travels through five scenes:
- *   1 nucleus (headshot) with 6 electrons on two tilted orbits
- *   2 the orbits turn face-on and become SATE's five layers around the recorder
- *   3 two electrons land as the two dates in News
- *   4 one electron pulls a thread down Before UB, lighting each heading it passes
- *   5 the atom forms again, small, beside the email
- * Rule: the film is a pure function of scroll position (compose -> draw). It plays backwards
- * for free and survives jumps. Only the electrons' spin is time-based. */
+/* Tri Nguyen — page motion (classic script, no libraries).
+ * Everything that moves with the scroll is a function of the scroll position, so it plays backwards and
+ * survives jumps. Only the opening (letters, portrait, sheen) runs on time, once.
+ * The graphite sheet itself is drawn by graphene.js, which reads window.FILM written here.
+ */
 (() => {
   'use strict';
-  document.documentElement.classList.add('js');
+
+  /* ---------- Speed table: change a number here, nowhere else ---------- */
+  const SPEED = {
+    peekIn: 0.25,        // certificate preview response (s)
+    introDone: 2400,     // ms after load when the opening is finished
+  };
+  // the hero -> Research camera move (wide screens): one scroll down plays it by itself, one scroll up at the top
+  // of Research plays it back. Durations in ms; the beats keep their proportions.
+  // Each auto step: a base duration and separate forward / reverse speeds (duration = base / speed)
+  const A_BASE = 3000, A_FWD_SPEED = 1, A_REV_SPEED = 1;            // hero <-> Research (through the sheet)
+  const RP_BASE = 2800, RP_FWD_SPEED = 1.2, RP_REV_SPEED = RP_FWD_SPEED * 2;   // Research <-> Projects (the sheet stands up): back is twice the forward speed
+  const SWAP_BASE = 1000, PROJ_SWAP_SPEED = 1.3;                    // one project to the next (the door): 1000 / 1.3 = 769 ms
+  const SWAP_FWD_SPEED = PROJ_SWAP_SPEED, SWAP_REV_SPEED = PROJ_SWAP_SPEED;
+  const PA_BASE = 2800, PA_FWD_SPEED = 1, PA_REV_SPEED = 1;         // Projects <-> Awards (graphite becomes diamond)
+  const SHEEN_MS = 700;                                             // the light across the certificate, once on arrival
+  const CV_URL = '';     // put the CV path here (e.g. 'assets/cv.pdf') and the CV buttons appear
+
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+  const pinMq = matchMedia('(min-width: 901px) and (prefers-reduced-motion: no-preference)');
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const lerp = (a, b, t) => a + (b - a) * t;
-  const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };      // peak speed 1.5x
-  const win = (p, a, b) => smooth((p - a) / (b - a));
-  const cssVar = (el, name) => getComputedStyle(el).getPropertyValue(name).trim();
+  const smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); };
+  const root = document.documentElement;
 
-  /* ---------------- Spring ---------------- */
+  /* ---------- Spring (used by the certificate preview and the lightbox) ---------- */
   class Spring {
     constructor(value, { damping = 1, response = 0.4 } = {}) {
-      this.x = value; this.v = 0; this.target = value;
-      this.config(damping, response);
+      this.x = value; this.v = 0; this.target = value; this.config(damping, response);
       this.subs = []; this.raf = 0; this.last = 0; this.rest = null;
     }
     config(damping, response) { this.k = Math.pow((2 * Math.PI) / response, 2); this.c = (4 * Math.PI * damping) / response; }
@@ -49,73 +60,38 @@
   const project = (v, d = 0.998) => (v / 1000) * d / (1 - d);
   const rubberband = (over, dim, c = 0.55) => (over * dim * c) / (dim + c * Math.abs(over));
 
-  /* ---------------- Smooth wheel on laptops only (phones keep native scroll) ---------------- */
-  let lenis = null;
-  if (window.Lenis && finePointer.matches && !reduceMotion.matches) {
-    lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.85, smoothWheel: true });
-    window.__lenis = lenis;
-  }
+  /* ---------- Opening: split the name into letters, start when the fonts are in ---------- */
+  $$('[data-split]').forEach(el => {
+    const t = el.textContent; el.textContent = '';
+    [...t].forEach((c, i) => { const s = document.createElement('span'); s.className = 'ch'; s.textContent = c; s.style.setProperty('--i', i + (el === $$('[data-split]')[1] ? 3 : 0)); el.appendChild(s); });
+  });
+  let started = false;
+  const start = () => {
+    if (started) return; started = true;
+    requestAnimationFrame(() => root.classList.add('is-ready'));
+    setTimeout(() => root.classList.add('intro-done'), reduceMotion.matches ? 0 : SPEED.introDone);
+  };
+  (document.fonts?.ready || Promise.resolve()).then(start);
+  setTimeout(start, 700);
 
-  /* ---------------- Toast ---------------- */
+  /* ---------- CV buttons stay hidden until there is a file ---------- */
+  if (CV_URL) $$('[data-cv]').forEach(a => { a.href = CV_URL; a.target = '_blank'; a.rel = 'noopener'; a.hidden = false; });
+
+  /* ---------- Toast ---------- */
   const toast = $('#toast'); let toastTimer;
   const showToast = (msg) => { toast.textContent = msg; toast.classList.add('is-on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('is-on'), 1800); };
 
-  /* ---------------- Anchor links ---------------- */
-  document.addEventListener('click', e => {
-    const a = e.target.closest('a[href^="#"]'); if (!a) return;
-    const el = document.getElementById(a.getAttribute('href').slice(1)); if (!el) return;
-    e.preventDefault();
-    const y = el.id === 'about' ? 0 : el.getBoundingClientRect().top + scrollY - 72;
-    if (lenis) lenis.scrollTo(Math.max(0, y), { duration: 1.6 });
-    else scrollTo({ top: Math.max(0, y), behavior: reduceMotion.matches ? 'auto' : 'smooth' });
-    history.replaceState(null, '', '#' + el.id);
-  });
-
-  /* ================= THE FILM ================= */
-  const canvas = $('#film'), ctx = canvas.getContext('2d');
-  const slotA = $('#slot-atom'), slotB = $('#slot-layers'), slotD = $('#slot-mini'), rail = $('#rail');
-  const dots = $$('[data-dot]'), stops = $$('[data-stop]');
-  const aboutText = $('.about__text'), iris = $('#iris'), bar = $('#progress'), tile = $('#element');
-  const ins = $$('[data-in]'), rises = $$('[data-rise]');
-  const navLinks = $$('.top__nav a'), navSecs = navLinks.map(a => document.getElementById(a.dataset.section));
-  let W = 0, H = 0, dpr = 1, C = {};
-
-  const head = new Image(); let headOK = false;
-  head.onload = () => { headOK = true; }; head.src = 'assets/img/headshot.jpg';
-  const device = new Image(); device.src = 'assets/img/sate-device.webp';
-
-  function size() {
-    dpr = Math.min(devicePixelRatio || 1, 2);
-    W = innerWidth; H = innerHeight;
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const root = document.documentElement;
-    applyPalette();
-  }
-  /* Scene colours: one ink-blue family, from near white to deep ink, plus UB accents.
-     A scene's "glow" is the light that follows the atom across the background.
-     Colours blend in OKLab, so a light-to-dark change never passes through muddy grey. */
-  const KEYS = ['paper', 'surface', 'ink', 'muted', 'rule', 'blue', 'soft', 'spark', 'glow'];
-  const PAL = {
-    light: [
-      ['#f4f6fa', '#ffffff', '#14203a', '#56627a', '#d5dce8', '#005bbb', '#e2ebf7', '#e56a54', '#7fb0ec'],   // about
-      ['#0b1630', '#122244', '#eef3fa', '#a8b6cc', '#26385c', '#ffc72c', '#1a3360', '#ffc72c', '#1f6fd1'],   // research
-      ['#eef2f9', '#ffffff', '#14203a', '#56627a', '#d0d9e7', '#005bbb', '#dde7f5', '#e56a54', '#8ab6ea'],   // news
-      ['#f4f6fa', '#ffffff', '#14203a', '#56627a', '#d5dce8', '#005bbb', '#e2ebf7', '#e56a54', '#9cc1ee'],   // before UB
-      ['#0e1d3c', '#15294f', '#ffffff', '#b8c6de', '#2b3f66', '#ffc72c', '#1d3766', '#ffc72c', '#2a7be0'],   // contact
-    ],
-    dark: [
-      ['#0d121c', '#151c29', '#e8edf5', '#9ea9bb', '#252e3d', '#6aaaf0', '#172338', '#f08a74', '#1f4f99'],
-      ['#081225', '#0f1d3a', '#eef3fa', '#a8b6cc', '#22365a', '#ffc72c', '#163057', '#ffc72c', '#1f6fd1'],
-      ['#0e1626', '#15203a', '#e6edf7', '#9eadc4', '#25324a', '#7ab4f2', '#182a46', '#f08a74', '#1c4a8f'],
-      ['#0d121c', '#151c29', '#e8edf5', '#9ea9bb', '#252e3d', '#6aaaf0', '#172338', '#f08a74', '#1a4486'],
-      ['#0a1733', '#122449', '#ffffff', '#b8c6de', '#283c63', '#ffc72c', '#1b3463', '#ffc72c', '#2a7be0'],
-    ],
-  };
-  const GLOW_A = { light: [0.34, 0.55, 0.26, 0.22, 0.6], dark: [0.35, 0.55, 0.3, 0.28, 0.6] };
-  const scenes = ['about', 'research', 'news', 'before-ub', 'contact'].map(id => document.getElementById(id));
-  const darkMq = matchMedia('(prefers-color-scheme: dark)');
-  // sRGB <-> OKLab (Björn Ottosson)
+  /* ---------- Scene palette: background, text, light. Blended in OKLab while scrolling ---------- */
+  // bg1, bg2, ink, muted, link, title-top, title-bottom, line, button, button-ink   | blue light, warm light, diamond light
+  const PAL = [
+    [['#16191f', '#0c0d11', '#eef2f7', '#b4bfcc', '#8fcbf5', '#8a93a1', '#3c424c', '#2b3039', '#e8eef6', '#0d1a2c'], [0.85, 0.35, 0]],   // hero: night graphite
+    [['#0f2747', '#0a1626', '#eef3fa', '#b7c6d9', '#8fd0ff', '#9fb3cc', '#3d5473', '#233a5a', '#e8f1fb', '#0a1f3d'], [1.00, 0.10, 0]],   // research: blue graphite
+    [['#20242a', '#121418', '#eef2f7', '#b8c1cd', '#8fcbf5', '#8d95a2', '#454b55', '#2e333b', '#efe9df', '#1e1a14'], [0.45, 0.85, 0]],   // projects: warm graphite
+    [['#dde3ea', '#aeb6c2', '#111821', '#3e4a5a', '#00539f', '#5b6676', '#1d2530', '#b6bfcb', '#111821', '#f4f6f9'], [0.25, 0.25, 0.9]], // awards: diamond
+    [['#f4f6f9', '#e2e8ef', '#111821', '#46505e', '#00539f', '#6b7584', '#28303b', '#cfd7e1', '#111821', '#f4f6f9'], [0.15, 0.30, 0.35]],// outside: bright silver
+    [['#002f56', '#06142c', '#eef4ff', '#b5c8e3', '#9fd3ff', '#8fb2d9', '#2f5786', '#1c3d66', '#eef4ff', '#06142c'], [1.00, 0.15, 0]],   // contact: night blue
+  ];
+  const VARS = ['--bg1', '--bg2', '--ink', '--muted', '--link', '--t1', '--t2', '--line', '--btn', '--btn-ink'];
   const toLin = c => (c /= 255) <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
   const toSrgb = c => Math.round(255 * clamp(c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055));
   const hexToLab = h => {
@@ -130,406 +106,501 @@
     const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s];
     return '#' + rgb.map(v => toSrgb(v).toString(16).padStart(2, '0')).join('');
   };
-  const LAB = {}; for (const k in PAL) LAB[k] = PAL[k].map(row => row.map(hexToLab));
+  const LAB = PAL.map(([cols]) => cols.map(hexToLab));
+  const scenes = $$('.scene');
   const themeMeta = $('meta[name="theme-color"]');
   let palKey = '';
-  function applyPalette() {
-    const mode = document.documentElement.dataset.theme || (darkMq.matches ? 'dark' : 'light');
-    const set = LAB[mode], ga = GLOW_A[mode];
-    let cur = set[0].map(v => v.slice()), glowA = ga[0];
-    for (let i = 1; i < scenes.length; i++) {
-      // the next scene takes over while its top travels from 62 % to 30 % of the screen
-      const vh = H || innerHeight;
-      let t = smooth((0.62 * vh - scenes[i].getBoundingClientRect().top) / (0.32 * vh));
-      // the last scene sits at the bottom of the page and cannot rise far: finish it as the page ends
-      if (i === scenes.length - 1) {
-        const left = document.documentElement.scrollHeight - vh - scrollY;
-        t = Math.max(t, smooth(1 - left / (0.4 * vh)) * (t > 0 ? 1 : 0));
+
+  // s: a float 0..5. Scene j takes over while its top crosses the middle band of the screen.
+  // film B: how far the sheet has stood up (scene 1 -> 2); graphene.js uses the same number through FILM.s
+  const filmB_s = f => { const t = clamp((f - 0.18) / 0.62); return 0.6 * t + 0.4 * smooth(t); };
+  function sceneFloat(vh, tops, fp) {
+    let s = 0;
+    for (let j = 1; j < scenes.length; j++) {
+      const top = tops[j];
+      let t = smooth((0.62 * vh - top) / (0.4 * vh));
+      if (j === 1 && playingA()) t = smooth((fp - 0.4) / 0.35);   // while a film plays, the colours follow it, not the scroll
+      if (playingB() && j >= 1) t = j === 1 ? 1 : j === 2 ? filmB_s(film.fp) : 0;
+      if (playingC() && j >= 1) t = j <= 2 ? 1 : j === 3 ? smooth((film.fp - 0.2) / 0.5) : 0;   // C: night graphite -> Awards silver
+      if (j === scenes.length - 1) {   // the last scene cannot rise far: finish it as the page ends
+        const left = root.scrollHeight - vh - scrollY;
+        if (t > 0) t = Math.max(t, smooth(1 - left / (0.35 * vh)));
       }
-      if (t <= 0) break;
-      cur = cur.map((c, k) => c.map((v, j) => v + (set[i][k][j] - v) * t));
-      glowA = glowA + (ga[i] - glowA) * t;
+      s += t;
     }
-    const hexes = cur.map(labToHex);
-    C.glowA = glowA;
-    const key = hexes.join();
+    return s;
+  }
+  function applyPalette(s) {
+    const i = Math.min(Math.floor(s), PAL.length - 2), f = s - i;
+    const cols = LAB[i].map((c, k) => c.map((v, j) => v + (LAB[i + 1][k][j] - v) * f)).map(labToHex);
+    const lights = PAL[i][1].map((v, k) => lerp(v, PAL[i + 1][1][k], f));
+    const key = cols.join() + lights.map(v => v.toFixed(3)).join();
     if (key === palKey) return;
     palKey = key;
-    const st = document.documentElement.style;
-    KEYS.forEach((k, i) => { st.setProperty('--' + (k === 'soft' ? 'blue-soft' : k), hexes[i]); C[k] = hexes[i]; });
-    themeMeta?.setAttribute('content', hexes[0]);
-  }
-  const box = el => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, top: r.top, bottom: r.bottom, left: r.left }; };
-
-  // electrons: carbon has 2 on the inner shell and 4 on the outer shell
-  const E = [
-    { si: 0, k: 0 }, { si: 0, k: 1 },
-    { si: 1, k: 0 }, { si: 1, k: 1 }, { si: 1, k: 2 }, { si: 1, k: 3 },
-  ];
-  const SHELL = [
-    { hero: 0.40, ring: 0.385, tilt: 70, rot: -24, speed: 0.62, n: 2 },
-    { hero: 0.56, ring: 0.435, tilt: 72, rot: 30, speed: -0.4, n: 4 },
-  ];
-  const RINGS = [0.385, 0.435, 0.475, 0.51, 0.54];
-  let spin = 1.4;                                       // time-based angle (the only clock)
-  const speed = new Spring(1, { damping: 1, response: 0.6 });
-
-  function orbitPoint(cx, cy, R, a, tiltDeg, rotDeg) {
-    const x0 = R * Math.cos(a), y0 = R * Math.sin(a);
-    const tl = tiltDeg * Math.PI / 180, rz = rotDeg * Math.PI / 180;
-    const y1 = y0 * Math.cos(tl), z = y0 * Math.sin(tl);
-    return { x: cx + x0 * Math.cos(rz) - y1 * Math.sin(rz), y: cy + x0 * Math.sin(rz) + y1 * Math.cos(rz), z: z / (R || 1) };
+    VARS.forEach((n, k) => root.style.setProperty(n, cols[k]));
+    root.style.setProperty('--gB', lights[0].toFixed(3));
+    root.style.setProperty('--gW', lights[1].toFixed(3));
+    root.style.setProperty('--gP', lights[2].toFixed(3));
+    root.style.colorScheme = s > 2.5 && s < 4.5 ? 'light' : 'dark';
+    themeMeta?.setAttribute('content', cols[0]);
   }
 
-  /* compose(): everything the canvas needs, from the scroll position alone */
-  function compose() {
-    const A = box(slotA), B = box(slotB), D = box(slotD), Rl = box(rail);
-    const N = dots.map(box);
-    const q1 = smooth((1.35 * H - B.y) / (0.85 * H));          // hero -> SATE layers
-    const q2 = smooth((0.98 * H - N[0].y) / (0.45 * H));       // layers -> the two dates
-    const q4 = smooth((1.08 * H - D.y) / (0.55 * H));          // thread -> small atom
-    // the atom's place and size: glides from the hero slot to the layers slot
-    const cx = lerp(A.x, B.x, q1), cy = lerp(A.y, B.y, q1), s = lerp(A.w, B.w, q1);
-    // thread along the rail: from the second date down to the reading line (0.6 of the screen)
-    const tx = Rl.x;
-    const tipY = clamp(0.6 * H, N[1].y, Rl.bottom);
-    return { A, B, D, N, Rl, q1, q2, q4, cx, cy, s, tx, tipY };
+  /* ---------- Reveal once on arrival ---------- */
+  const io = new IntersectionObserver(entries => entries.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+  }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+  $$('[data-reveal], [data-in], .outside__photos .shot').forEach(el => io.observe(el));
+  // stagger rows that arrive together
+  $$('.awards__list [data-in]').forEach((el, i) => { el.style.transitionDelay = (i * 0.06) + 's'; });
+
+  /* ---------- Top bar ---------- */
+  const top = $('#top');
+  const navLinks = $$('.top__nav a'), navSecs = navLinks.map(a => document.getElementById(a.dataset.section));
+  function nav(vh, secTops, fp) {
+    if (playingA()) secTops = secTops.map((t, i) => navSecs[i] === research ? (fp > 0.6 ? 0 : vh) : t);
+    if (playingB()) secTops = secTops.map((t, i) => navSecs[i] === research ? (film.fp > 0.5 ? -vh : 0) : navSecs[i] === projSec ? (film.fp > 0.5 ? 0 : vh) : t);
+    if (playingC()) secTops = secTops.map((t, i) => navSecs[i] === projSec ? (film.fp > 0.5 ? -vh : 0) : navSecs[i] === awSec ? (film.fp > 0.5 ? 0 : vh) : t);
+    const y = scrollY;
+    top.classList.toggle('is-solid', y > 40);       // the bar never hides; a light backing keeps the words readable
+    if (film.playing) return;                       // during an auto step the underline stays until the step lands
+    let on = -1;
+    secTops.forEach((t, i) => { if (t < vh * 0.45) on = i; });
+    navLinks.forEach((a, i) => a.classList.toggle('is-active', i === on));
   }
 
-  function draw(F) {
-    ctx.clearRect(0, 0, W, H);
-    const { q1, q2, q4, cx, cy, s, N, D, tx, tipY, Rl } = F;
-    const atomA = 1 - win(q2, 0, 0.55);                          // the big atom fades as electrons leave
+  /* ---------- Links inside the page: an instant cut to the section's resting state ---------- */
+  // No film, no swap, no smooth scroll. A step that is playing stops at once. Research shows the recorder
+  // standing, Projects the first project, Awards the first certificate (and its light once). The words that
+  // usually rise in are already in place. From there, scrolling plays the usual next / previous step.
+  const scrollToY = y => scrollTo({ top: Math.max(0, y), behavior: 'instant' });
+  function cutTo(el) {
+    film.playing = false; film.end = -1e9;          // cancel; no inertia guard after a cut
+    measureLanding();
+    root.classList.add('cutting');                  // transitions off for this one change
+    el.querySelectorAll('[data-reveal], [data-in], .shot').forEach(n => { n.classList.add('is-in'); io.unobserve(n); });
+    let y;
+    if (el.id === 'about') y = 0;
+    else if (el.id === 'research') y = filmOn() ? landY : el.getBoundingClientRect().top + scrollY - 60;
+    else if (el.id === 'projects') { projK = 0; y = pinMq.matches ? projY : el.getBoundingClientRect().top + scrollY - 60; }
+    else if (el.id === 'awards') { pickAward(0); y = filmOn() ? awY : el.getBoundingClientRect().top + scrollY - 60; }
+    else y = el.getBoundingClientRect().top + scrollY - 60;
+    scrollToY(y);
+    window.dispatchEvent(new Event('film-cut'));    // graphene.js drops a hand turn in progress
+    frame();
+    void root.offsetWidth; requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('cutting')));
+    if (el.id === 'awards') playSheen();
+  }
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[href^="#"]'); if (!a || a.hasAttribute('data-cv')) return;
+    const el = document.getElementById(a.getAttribute('href').slice(1)); if (!el) return;
+    e.preventDefault();
+    history.replaceState(null, '', '#' + el.id);
+    cutTo(el);
+  });
 
-    // --- light that follows the atom (the background's only light source)
-    {
-      const g1 = { x: lerp(cx, tx, win(q2, 0.3, 1)), y: lerp(cy, tipY, win(q2, 0.3, 1)) };
-      const gq = win(q4, 0, 0.6);                                   // same pace as the rider landing at the email
-      const gx = lerp(g1.x, D.x, gq), gy = lerp(g1.y, D.y, gq);
-      const gr = Math.max(W, H) * lerp(0.55, 0.42, win(q2, 0, 1));
-      const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
-      const rgb = C.glow.slice(1).match(/../g).map(h => parseInt(h, 16)).join(',');
-      g.addColorStop(0, `rgba(${rgb},${(C.glowA || 0.3).toFixed(3)})`);
-      g.addColorStop(0.45, `rgba(${rgb},${((C.glowA || 0.3) * 0.35).toFixed(3)})`);
-      g.addColorStop(1, `rgba(${rgb},0)`);
-      ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  /* ---------- Hero: name rises faster than the page, portrait slower ---------- */
+  const hero = $('.hero'), heroName = $('.hero__name'), person = $('.hero__person'), heroCopy = $('.hero__copy');
+  function stageHero(vh, heroH, fp) {
+    if (!pinMq.matches) { heroName.style.transform = person.style.transform = heroCopy.style.transform = ''; heroName.style.opacity = heroCopy.style.opacity = ''; if (root.classList.contains('intro-done')) person.style.opacity = ''; return; }
+    if (film.playing || (filmOn() && fp > 0 && scrollY < 2)) {   // the film: everything leaves in the first 15 % while the sheet wakes up
+      const q = clamp(fp / 0.15), o = 1 - q;
+      heroName.style.transform = `translate3d(0, ${(-q * vh * 0.1).toFixed(1)}px, 0)`;
+      heroCopy.style.transform = `translate3d(0, ${(-q * vh * 0.05).toFixed(1)}px, 0)`;
+      person.style.transform = `translate3d(0, ${(-q * vh * 0.03).toFixed(1)}px, 0) scale(${(1 - q * 0.03).toFixed(4)})`;
+      heroName.style.opacity = heroCopy.style.opacity = o.toFixed(3);
+      if (root.classList.contains('intro-done')) person.style.opacity = o.toFixed(3);
+      hero.style.visibility = q >= 1 ? 'hidden' : '';
+      return;
     }
+    heroName.style.opacity = heroCopy.style.opacity = ''; hero.style.visibility = '';
+    const p = clamp(scrollY / Math.max(1, heroH));
+    heroName.style.transform = `translate3d(0, ${(-p * vh * 0.3).toFixed(1)}px, 0)`;
+    heroCopy.style.transform = `translate3d(0, ${(-p * vh * 0.12).toFixed(1)}px, 0)`;
+    person.style.transform = `translate3d(0, ${(p * vh * 0.16).toFixed(1)}px, 0)`;
+    if (root.classList.contains('intro-done')) person.style.opacity = String(1 - smooth((p - 0.25) / 0.6));
+  }
 
-    // --- graphene: a hexagonal carbon lattice that surfaces around SATE
-    const latA = win(q1, 0.25, 0.9) * atomA;
-    if (latA > 0.01) {
-      const a0 = Math.max(18, s * 0.06), hw = a0 * Math.sqrt(3), reach = s * 1.15;
-      ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
-      for (let row = -Math.ceil(reach / (1.5 * a0)); row <= Math.ceil(reach / (1.5 * a0)); row++) {
-        for (let col = -Math.ceil(reach / hw); col <= Math.ceil(reach / hw); col++) {
-          const x = cx + col * hw + (row & 1 ? hw / 2 : 0), y = cy + row * 1.5 * a0;
-          const d = Math.hypot(x - cx, y - cy);
-          if (d > reach || d < s * 0.3) continue;
-          ctx.globalAlpha = latA * 0.16 * (1 - d / reach) * Math.min(1, (d - s * 0.3) / (s * 0.15));
-          ctx.beginPath();
-          for (let k = 0; k < 6; k++) { const ang = Math.PI / 6 + k * Math.PI / 3; const px = x + a0 * Math.cos(ang), py = y + a0 * Math.sin(ang); k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
-          ctx.closePath(); ctx.stroke();
-        }
+  /* ---------- The two films (wide screens): auto camera moves between hero, Research and Projects ---------- */
+  // A: hero <-> Research (the camera goes through the sheet). B: Research <-> Projects (the sheet stands up into
+  // the wall behind the projects). Each runs on time and lands on its end; while one plays, scroll input is
+  // swallowed. The page jumps between the two ends at a moment when nothing of either shows (A 16 %, B 22 %).
+  const researchText = $('.research__text');
+  const projTitle = $('.projects__title'), projIndex = $('.projects__index');
+  const filmOn = () => pinMq.matches && root.classList.contains('film');
+  pinMq.addEventListener?.('change', () => root.classList.toggle('film', pinMq.matches && !window.__noGL));
+  const film = { playing: false, w: 'A', dir: 1, t0: 0, fp: 0, end: -1e9, k0: 0, k1: 0, ms: 1000 };
+  const JUMP = { A: 0.16, B: 0.22, C: 0.5, P: 0 };
+  let landY = 0, projY = 0, awY = 0, projK = 0;      // projK: the project in front while Projects rests
+  const landingY = () => landY;                      // Research centred in the window
+  function measureLanding() {
+    const r = research.getBoundingClientRect(); landY = Math.round(r.top + scrollY + Math.max(0, (r.height - innerHeight) / 2));
+    projY = Math.round(projSec.getBoundingClientRect().top + scrollY);   // Projects fills the window
+    awY = Math.round(awSec.getBoundingClientRect().top + scrollY);       // Awards starts at the top of the window
+  }
+  const ends = w => w === 'A' ? [0, landY] : w === 'B' ? [landY, projY] : w === 'C' ? [projY, awY] : [projY, projY];
+  const durOf = (w, dir) => w === 'A' ? A_BASE / (dir > 0 ? A_FWD_SPEED : A_REV_SPEED) : w === 'B' ? RP_BASE / (dir > 0 ? RP_FWD_SPEED : RP_REV_SPEED)
+    : w === 'C' ? PA_BASE / (dir > 0 ? PA_FWD_SPEED : PA_REV_SPEED) : film.ms;
+  // time -> progress: constant speed with soft starts and stops (speed never above 1.14x the average)
+  const filmEase = t => { t = clamp(t); const a = 0.12, v = 1 / (1 - a); return t < a ? v * t * t / (2 * a) : t > 1 - a ? 1 - v * (1 - t) * (1 - t) / (2 * a) : v * (t - a / 2); };
+  const goY = y => { if (scrollY !== y) scrollTo({ top: y, behavior: 'instant' }); };
+  function playFilm(dir, w = 'A') {
+    if (!filmOn() || film.playing) return;
+    measureLanding();
+    if (w === 'B') projK = 0;                        // B leaves from / arrives at the first project
+    if (w === 'C' && dir > 0) projK = N - 1;         // C leaves from / arrives at the last one
+    film.playing = true; film.w = w; film.dir = dir; film.t0 = performance.now(); film.fp = dir > 0 ? 0 : 1;
+    goY(ends(w)[dir > 0 ? 0 : 1]);                   // always start from one end
+    request();
+  }
+  function swapTo(i) {                               // a project change, played on time (the door swings)
+    if (!pinMq.matches || film.playing || i === projK || i < 0 || i >= N) return;
+    measureLanding();
+    const d = Math.abs(i - projK);
+    film.playing = true; film.w = 'P'; film.dir = 1; film.k0 = projK; film.k1 = i; film.fp = 0;
+    film.ms = SWAP_BASE / (i > projK ? SWAP_FWD_SPEED : SWAP_REV_SPEED) * Math.pow(d, 0.7);
+    film.t0 = performance.now(); goY(projY); request();
+  }
+  function stepFilm() {                              // called first in each frame: advances the film and does the jump
+    if (!film.playing) return;
+    const [y0, y1] = ends(film.w), j = JUMP[film.w];
+    const T = clamp((performance.now() - film.t0) / durOf(film.w, film.dir));
+    film.fp = film.dir > 0 ? filmEase(T) : 1 - filmEase(T);
+    goY(film.w === 'P' ? y0 : film.fp >= j ? y1 : y0);
+    if (T >= 1) {
+      film.playing = false; film.end = performance.now(); goY(film.dir > 0 ? y1 : y0);
+      if (film.w === 'P') projK = film.k1;
+      if (film.w === 'C' && film.dir > 0) playSheen();
+    }
+  }
+  const playingA = () => film.playing && film.w === 'A', playingB = () => film.playing && film.w === 'B';
+  const playingC = () => film.playing && film.w === 'C', playingP = () => film.playing && film.w === 'P';
+  // which way would this input go? start a film instead of scrolling between two ends
+  const busy = () => film.playing || performance.now() - film.end < 450;   // the tail of a trackpad fling is swallowed too
+  // one gesture = one step: hero -> Research -> project 1 -> 2 -> 3 -> Awards, and back
+  let lastWheel = 0, lastSY = scrollY;
+  addEventListener('scroll', () => {
+    const y = scrollY;
+    if (filmOn() && !film.playing && lastSY >= awY - 4 && y < awY - 4 && y > projY + 4) { scrollToY(awY); film.end = performance.now(); lastSY = awY; return; }
+    lastSY = y;
+  }, { passive: true });
+  function filmInput(down, e, dist = 0, key = false) {
+    if (!pinMq.matches) return;
+    const now = performance.now(), fresh = e.type !== 'wheel' || now - lastWheel > 160;   // a new gesture, not the tail of the last one
+    if (e.type === 'wheel') lastWheel = now;
+    if (key ? film.playing : busy()) { if (film.playing || filmOn() || Math.abs(scrollY - projY) <= 4) e.preventDefault(); return; }
+    measureLanding();
+    const y = scrollY, F = filmOn(), atProj = Math.abs(y - projY) <= 4;
+    const go = f => { e.preventDefault(); f(); };
+    if (down) {
+      if (F && y < landY - 40) go(() => playFilm(1, 'A'));
+      else if (F && y < projY - 40) go(() => playFilm(1, 'B'));
+      else if (atProj && projK < N - 1) go(() => swapTo(projK + 1));
+      else if (F && (atProj || (y > projY + 4 && y < awY - 40))) go(() => playFilm(1, 'C'));
+    } else {
+      if (atProj && projK > 0) go(() => swapTo(projK - 1));
+      else if (F && atProj) go(() => playFilm(-1, 'B'));
+      else if (F && Math.abs(y - awY) <= 4) { if (fresh) go(() => playFilm(-1, 'C')); else e.preventDefault(); }   // at rest at Awards: a new gesture plays it back
+      else if (F && y > awY + 4 && y - dist < awY) go(() => { scrollToY(awY); film.end = performance.now(); });   // scrolling up from Outside: stop at Awards' top
+      else if (F && y > landY + 4 && y - dist <= projY + 4) go(() => playFilm(-1, 'B'));
+      else if (F && y > 2 && y - dist <= landY + 4) go(() => playFilm(-1, 'A'));        // ... or the top of Research
+    }
+  }
+  addEventListener('wheel', e => {
+    const d = e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? innerHeight : 1);
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) filmInput(d > 0, e, Math.abs(d)); else if (film.playing) e.preventDefault();
+  }, { passive: false });
+  addEventListener('keydown', e => {
+    if (e.target.closest?.('input, textarea, [contenteditable]') || !$('#lightbox')?.hidden) return;
+    const down = ['ArrowDown', 'PageDown', 'End'].includes(e.key) || (e.key === ' ' && !e.shiftKey);
+    const up = ['ArrowUp', 'PageUp', 'Home'].includes(e.key) || (e.key === ' ' && e.shiftKey);
+    if (down || up) filmInput(down, e, e.key.startsWith('Arrow') ? 40 : innerHeight * 0.9, true);
+  });
+  let touchY = null;
+  addEventListener('touchstart', e => { touchY = e.touches[0]?.clientY ?? null; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (pinMq.matches && film.playing) { e.preventDefault(); return; }
+    if (touchY == null) return; const dy = touchY - e.touches[0].clientY;
+    // on a step screen the page never scrolls under the finger: the swipe is one step once it passes the threshold
+    if (pinMq.matches) { const y = scrollY, step = filmOn() ? (y < awY - 4 || (Math.abs(y - awY) <= 4 && dy < 0)) : Math.abs(y - projY) <= 4; if (step) e.preventDefault(); }
+    if (Math.abs(dy) > 40) { filmInput(dy > 0, e, Math.abs(dy)); touchY = null; }   // a real swipe, not a small slip
+  }, { passive: false });
+  // a reload or a link that lands between two ends goes to the nearer end, never a half-played frame
+  let settled = false;
+  addEventListener('hashchange', () => {
+    if (!filmOn() || film.playing) return; measureLanding();
+    if (location.hash === '#research') goY(landY); else if (location.hash === '#projects') { projK = 0; goY(projY); } else if (location.hash === '#awards') { goY(awY); playSheen(); }
+  });
+  function settleFilm() {
+    if (!filmOn() || film.playing) return;
+    measureLanding();
+    const y = scrollY;
+    if (location.hash === '#research' && !settled) goY(landY);
+    else if (location.hash === '#projects' && !settled) { projK = 0; goY(projY); }
+    else if (location.hash === '#awards' && !settled) { goY(awY); if (!sheenDone) playSheen(); }
+    else if (y > 2 && y < landY - 4) goY(y < landY / 2 ? 0 : landY);
+    else if (y > landY + 4 && y < projY - 4) goY(y < (landY + projY) / 2 ? landY : projY);
+    else if (y > projY + 4 && y < awY - 4) { const toAw = y > (projY + awY) / 2; goY(toAw ? awY : projY); if (toAw && !sheenDone) playSheen(); }
+  }
+  // film C, both sides: the last card goes back into the sheet and the words leave; then the certificate and the list come in
+  const awText = $('.awards__text');
+  function stageFilmC(f3) {
+    if (!playingC()) { awStage.style.opacity = awText.style.opacity = awText.style.transform = ''; return; }
+    const out = smooth(f3 / 0.14), a = smooth(f3 / 0.26), l = layers[N - 1];
+    l.style.transform = l.style.transform.replace('perspective(1800px) ', `perspective(1800px) translate3d(${(70 * a).toFixed(1)}px, ${(-40 * a).toFixed(1)}px, ${(-900 * a).toFixed(1)}px) `);
+    const lo = (1 - smooth((f3 - 0.12) / 0.14)) * +l.style.opacity; l.style.opacity = lo.toFixed(3); l.style.visibility = lo < 0.02 ? 'hidden' : 'visible';
+    shades[N - 1].style.opacity = (0.7 * a).toFixed(3);
+    const o = 1 - out, ty = `translate3d(0, ${(-out * 20).toFixed(1)}px, 0)`;
+    [projTitle, projIndex].forEach(el => { el.style.opacity = o.toFixed(3); el.style.transform = ty; });
+    texts.forEach(t => { const v = +t.style.opacity * o; t.style.opacity = v.toFixed(3); t.style.visibility = v < 0.02 ? 'hidden' : 'visible'; });
+    const po = +photos.style.opacity * o; photos.style.opacity = po.toFixed(3); photos.style.visibility = po < 0.02 ? 'hidden' : 'visible';
+    const slabIn = smooth((f3 - 0.74) / 0.14), listIn = smooth((f3 - 0.8) / 0.15);
+    awStage.style.opacity = slabIn.toFixed(3);
+    awText.style.opacity = listIn.toFixed(3); awText.style.transform = `translate3d(0, ${((1 - listIn) * 20).toFixed(1)}px, 0)`;
+  }
+  // film B, the Projects side: the first card comes out of the sheet toward you, then the words come in
+  function stageFilmB(f2) {
+    if (!playingB()) { if (!playingC()) projTitle.style.opacity = projTitle.style.transform = projIndex.style.opacity = projIndex.style.transform = ''; return; }
+    const a = smooth((f2 - 0.6) / 0.3), op = smooth((f2 - 0.6) / 0.12), tIn = smooth((f2 - 0.78) / 0.15);
+    if (a < 1) {
+      const l = layers[0];
+      l.style.transform = l.style.transform.replace('perspective(1800px) ', `perspective(1800px) translate3d(${(-80 * (1 - a)).toFixed(1)}px, ${(50 * (1 - a)).toFixed(1)}px, ${(-900 * (1 - a)).toFixed(1)}px) `);
+      l.style.opacity = op.toFixed(3); l.style.visibility = op < 0.02 ? 'hidden' : 'visible';
+      shades[0].style.opacity = (0.7 * (1 - a)).toFixed(3);
+    }
+    layers.forEach((l, i) => { if (i > 0) { const o = +l.style.opacity * tIn; l.style.opacity = o.toFixed(3); l.style.visibility = o < 0.02 ? 'hidden' : 'visible'; } });
+    const ty = `translate3d(0, ${((1 - tIn) * 20).toFixed(1)}px, 0)`;
+    [projTitle, projIndex].forEach(el => { el.style.opacity = tIn.toFixed(3); el.style.transform = ty; });
+    texts.forEach(t => { const o = +t.style.opacity * tIn; t.style.opacity = o.toFixed(3); t.style.visibility = o < 0.02 ? 'hidden' : 'visible'; });
+  }
+  function stageFilmText(fp, f2) {
+    if (!film.playing) { researchText.style.opacity = researchText.style.transform = ''; return; }
+    if (film.w === 'B') {                           // B: the words leave first, while the recorder sinks
+      const o = smooth(f2 / 0.18); researchText.style.opacity = (1 - o).toFixed(3); researchText.style.transform = `translate3d(0, ${(-o * 24).toFixed(1)}px, 0)`; return;
+    }
+    const t = smooth((fp - 0.86) / 0.12);             // the Research text comes in once the recorder stands
+    researchText.style.opacity = t.toFixed(3);
+    researchText.style.transform = `translate3d(0, ${((1 - t) * 24).toFixed(1)}px, 0)`;
+  }
+
+  /* ---------- Research: SATE lifts off the graphite table and turns ---------- */
+  const device = $('#device'), dShadow = $('#device-shadow'), research = $('#research');
+  function stageResearch(vh, r) {
+    const p = clamp((vh - r.top) / (vh + r.height));          // 0 when the section enters, 1 when it leaves
+    const lift = smooth((p - 0.2) / 0.5);
+    device.style.transform = `translate(-50%, ${(-lift * 26).toFixed(1)}px) rotate(${(-4 + lift * -6).toFixed(2)}deg)`;
+    dShadow.style.transform = `translateX(-50%) scale(${(1 - lift * 0.25).toFixed(3)})`;
+    dShadow.style.opacity = String(0.9 - lift * 0.35);
+    return p;
+  }
+
+  /* ---------- Projects: three layers of the stack, one comes forward at a time ---------- */
+  const projSec = $('#projects'), layers = $$('.proj__media'), texts = $$('.proj__text'), photos = $('.proj__photos');
+  const idxBtns = $$('.projects__index button'), N = layers.length;
+  const shades = layers.map(l => { const d = document.createElement('span'); d.className = 'layer__shade'; d.setAttribute('aria-hidden', 'true'); l.appendChild(d); return d; });
+  let kNow = -0.5;
+  function stageProjects(vh, r) {
+    if (!pinMq.matches) {
+      layers.forEach((l, i) => { l.style.transform = l.style.transformOrigin = ''; l.style.opacity = ''; l.style.zIndex = ''; l.style.visibility = ''; shades[i].style.opacity = ''; });
+      texts.forEach(t => { t.style.opacity = ''; t.style.transform = ''; t.style.visibility = ''; });
+      photos.style.opacity = ''; photos.style.visibility = '';
+      return { k: 0, p: 0 };
+    }
+    // no pin: the project in front changes only by auto steps (swapTo), which move k on time
+    // forward: the door starts fast and settles (a door opening from face-on barely changes at first, which read
+    // as a slow start); backward already looks like that, since the incoming picture settles face-on
+    kNow = playingP() ? lerp(film.k0, film.k1, film.k1 > film.k0 ? 1 - (1 - film.fp) ** 1.7 : film.fp) : playingB() ? 0 : playingC() ? N - 1 : projK;
+    const k = clamp(kNow, 0, N - 1), p = k / (N - 1);
+    if (k > 1.2 && video && video.preload !== 'auto') video.preload = 'auto';   // buffer the demo before it can be played
+    // one change: the front picture swings open like a door on its right edge (always opaque) and is gone when it
+    // stands edge-on; the next one, already opaque underneath, comes forward in the same stroke. Never two
+    // see-through pictures over each other, and never an empty frame.
+    const n = Math.min(Math.floor(k), N - 1), f = k - n;
+    const fwdSwap = playingP() && film.k1 > film.k0;
+    const swing = fwdSwap ? clamp(f / 0.96) : clamp((f - 0.04) / 0.92);   // forward moves from the first frame (no lead-in)
+    const peekOp = dep => clamp(2.6 - dep);           // depth 1 fully, depth 2 a little
+    layers.forEach((l, i) => {
+      const rel = i - n;
+      let x = 0, y = 0, z = 0, ry = -9, op = 0, shade = 0, dep = 0, zi = 1;
+      const peekPose = dd => { x = dd * 14; y = -dd * 24; z = -dd * 90; shade = 0.6 * clamp(dd); };
+      if (rel === 0) {                                // front, then the door
+        x = swing * 60; ry = -9 - swing * 81; op = swing >= 1 ? 0 : 1; shade = 0.55 * swing; zi = 100;
+      } else if (rel >= 1) {                          // behind: each comes one step forward while the door opens
+        dep = rel - swing; peekPose(dep); op = peekOp(dep); zi = 100 - rel * 10;
       }
-    }
-    const transit = W < 860 ? 1 - 0.75 * Math.sin(Math.PI * clamp(q1)) : 1;   // phones: dim while it crosses text
-
-    // --- five layers (scene 2): the outer three rings open out of the second orbit
-    if (q1 > 0.02 && atomA > 0.01) {
-      const k = 1 - 0.25 * q2;
-      ctx.lineWidth = 1;
-      for (let i = 2; i < 5; i++) {
-        const r = s * lerp(RINGS[1], RINGS[i], win(q1, 0.35, 1)) * k;
-        ctx.globalAlpha = win(q1, 0.35, 0.9) * (0.9 - (i - 2) * 0.22) * atomA;
-        ctx.strokeStyle = C.rule; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-      }
-    }
-
-    // --- electron positions in the atom
-    const pos = E.map((e, i) => {
-      const sh = SHELL[e.si];
-      const R = s * lerp(sh.hero, sh.ring, q1) * (1 - 0.25 * q2);
-      const tilt = lerp(sh.tilt, 0, q1), rot = lerp(sh.rot, 0, q1);
-      const a = spin * sh.speed + (e.k / sh.n) * Math.PI * 2 + e.si * 0.7;
-      return orbitPoint(cx, cy, R, a, tilt, rot);
+      const act = 1 - clamp(dep);
+      l.style.transformOrigin = '100% 50%';
+      l.style.transform = `perspective(1800px) translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, ${z.toFixed(1)}px) rotateY(${ry.toFixed(2)}deg) rotateX(${(2.5 - act).toFixed(2)}deg)`;
+      l.style.opacity = op.toFixed(3);
+      shades[i].style.opacity = shade.toFixed(3);    // dimming is an overlay's opacity, not a filter
+      l.style.zIndex = String(zi);
+      l.style.visibility = op < 0.02 ? 'hidden' : 'visible';
+      const t = texts[i], to = clamp((0.5 - Math.abs(i - k)) / 0.14);   // one text at a time: out before .5, in after
+      t.style.opacity = to.toFixed(3);
+      t.style.transform = `translate3d(0, ${((i - k) * 26).toFixed(1)}px, 0)`;
+      t.style.visibility = to < 0.02 ? 'hidden' : 'visible';
     });
+    const ls = clamp((0.5 - Math.abs((N - 1) - k)) / 0.14);
+    photos.style.opacity = ls.toFixed(3); photos.style.visibility = ls < 0.02 ? 'hidden' : 'visible';
+    const on = Math.round(k);
+    idxBtns.forEach((b, i) => b.classList.toggle('is-on', i === on));
+    return { k, p };
+  }
+  // jump to a project: scroll to the point where its layer is in front
+  const gotoProject = i => {
+    if (!pinMq.matches) { layers[i].scrollIntoView({ behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'center' }); return; }
+    measureLanding(); if (Math.abs(scrollY - projY) > 4) { projK = i; goY(projY); request(); return; }
+    swapTo(i);                                       // the same auto step as a scroll
+  };
+  // keyboard: focus landing inside a project that is not in front brings it forward
+  $$('.proj').forEach((a, i) => a.addEventListener('focusin', () => { if (pinMq.matches && i !== projK && !film.playing) gotoProject(i); }));
+  idxBtns.forEach(b => b.addEventListener('click', () => gotoProject(+b.dataset.goto)));
+  // a click on a layer that is not in front brings it forward instead of opening it
+  layers.forEach((l, i) => l.addEventListener('click', e => {
+    if (!pinMq.matches) return;
+    if (i !== projK || film.playing) { e.preventDefault(); e.stopPropagation(); if (!film.playing) gotoProject(i); }
+  }, true));
 
-    // --- orbit paths (become rings 1 and 2 when face-on); split into behind / in front
-    const paths = (front) => {
-      SHELL.forEach((sh) => {
-        const R = s * lerp(sh.hero, sh.ring, q1) * (1 - 0.25 * q2);
-        const tilt = lerp(sh.tilt, 0, q1), rot = lerp(sh.rot, 0, q1);
-        let prev = orbitPoint(cx, cy, R, 0, tilt, rot);
-        ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
-        for (let i = 1; i <= 96; i++) {
-          const q = orbitPoint(cx, cy, R, (i / 96) * Math.PI * 2, tilt, rot);
-          const behind = prev.z + q.z < 0;
-          if (behind !== !front) { prev = q; continue; }
-          ctx.globalAlpha = (behind ? 0.14 : 0.3) * atomA;
-          ctx.beginPath(); ctx.moveTo(prev.x, prev.y); ctx.lineTo(q.x, q.y); ctx.stroke();
-          prev = q;
-        }
-      });
-    };
-    const electrons = (front) => {
-      pos.forEach((p, i) => {
-        if (i <= 2 && q2 > 0) return;                         // the travellers are drawn later
-        if ((p.z < 0) === front) return;
-        ctx.globalAlpha = (p.z < 0 ? 0.45 : 1) * atomA;
-        ctx.fillStyle = C.spark;
-        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.2, (s / 95) + p.z * 1.3), 0, Math.PI * 2); ctx.fill();
-      });
-    };
-
-    const tileA = 1 - win(q1, 0, 0.3);
-    if (tileA > 0.01) {
-      const t = tile.getBoundingClientRect();
-      const nr0 = s * 0.28, ax = t.left + 6, ay = t.bottom - 6;
-      const ang = Math.atan2(ay - cy, ax - cx);
-      ctx.globalAlpha = 0.5 * tileA; ctx.strokeStyle = C.blue; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
-      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(cx + Math.cos(ang) * (nr0 + 6), cy + Math.sin(ang) * (nr0 + 6)); ctx.stroke();
-      ctx.setLineDash([]);
+  /* ---------- Awards: a plain list; the chosen row's certificate stands beside it as one lit slab ---------- */
+  // no pin and no extra scroll. Mouse: hover or focus picks a row, click opens it. Touch: the first tap picks the
+  // row, a tap on the picked row (or on the slab) opens it. While the section passes, the slab tilts a little and
+  // a light crosses it once.
+  const awSec = $('#awards'), awRows = $$('.award'), awStage = $('#awards-stage');
+  const awTilt = document.createElement('div'); awTilt.className = 'awards__tilt'; awStage.appendChild(awTilt);
+  const slabs = awRows.map(row => {
+    const im = $('img', row), w = +im.getAttribute('width'), h = +im.getAttribute('height');
+    const slab = document.createElement('div'); slab.className = 'slab';
+    const card = document.createElement('div'); card.className = 'slab__card'; card.style.setProperty('--ar', (w / h).toFixed(4));
+    const img = document.createElement('img'); img.src = im.getAttribute('src'); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.width = w; img.height = h;
+    const light = document.createElement('span'); light.className = 'slab__light';
+    card.append(img, light); slab.appendChild(card); awTilt.appendChild(slab);
+    card.addEventListener('click', () => row.click());
+    return slab;
+  });
+  let awOn = -1, awTouch = false;
+  function pickAward(i) {
+    if (i === awOn) return;
+    awOn = i;
+    slabs.forEach((sl, j) => sl.classList.toggle('is-on', j === i));
+    awRows.forEach((r, j) => r.classList.toggle('is-on', j === i));
+  }
+  pickAward(0);
+  // Every arrival at Awards starts on the first row (BMEI). A row is picked by the mouse only when it really
+  // moves: a cursor that was already resting over the list when the section arrived (or that the page scrolled
+  // under, with the browser's synthetic hover) changes nothing. Leaving the list keeps the last row.
+  let awX = null, awY0 = null, awIn = false;
+  document.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse') return;
+    const moved = awX !== null && (e.screenX !== awX || e.screenY !== awY0);
+    awX = e.screenX; awY0 = e.screenY;
+    if (!moved) return;
+    const row = e.target.closest?.('.award'), i = row ? awRows.indexOf(row) : -1;
+    if (i >= 0) pickAward(i);
+  }, { passive: true });
+  function awEntry(vh, r) {                        // a fresh arrival: back to the first row
+    const inNow = (playingC() && film.dir > 0) || (r.top < vh * 0.5 && r.bottom > vh * 0.5);
+    if (inNow && !awIn) pickAward(0);
+    awIn = inNow;
+  }
+  awRows.forEach((r, i) => {
+    r.addEventListener('pointerdown', e => { awTouch = e.pointerType !== 'mouse'; });
+    r.addEventListener('focus', () => { if (!awTouch) pickAward(i); });   // a tap focuses first: let the click decide
+    r.addEventListener('click', e => {             // capture: runs before the lightbox's listener on the document
+      if (awTouch && i !== awOn) { e.preventDefault(); e.stopPropagation(); pickAward(i); }
+      awTouch = false;
+    }, true);
+  });
+  // the light crosses the slab once, quickly, when the section comes into view (time-based, not tied to the
+  // scroll), then it is gone; it can play again only after the section has gone back below the window
+  // the light crosses the certificate once (SHEEN_MS) when you arrive: after the Projects -> Awards film, or once
+  // Awards has settled after a link or a reload. A row picked later gets no sweep. Without the films (phones),
+  // it plays as Awards comes into view.
+  let awSheen = false, sheenDone = false;
+  awTilt.style.setProperty('--sheen', SHEEN_MS + 'ms');
+  function playSheen() {
+    if (reduceMotion.matches) return;
+    sheenDone = true; awTilt.classList.remove('sheen'); void awTilt.offsetWidth; awTilt.classList.add('sheen');
+    clearTimeout(awTilt._t); awTilt._t = setTimeout(() => awTilt.classList.remove('sheen'), SHEEN_MS + 80);
+  }
+  function stageAwards(vh, r) {
+    if (reduceMotion.matches) return;
+    if (!filmOn()) {
+      if (r.top > vh) awSheen = false;
+      else if (!awSheen && r.top < vh * 0.7 && r.bottom > 0) { awSheen = true; playSheen(); }
     }
-    if (atomA > 0.01) {
-      ctx.save(); ctx.globalAlpha = 1;
-      const _ga = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalAlpha');
-      Object.defineProperty(ctx, 'globalAlpha', { configurable: true, get() { return _ga.get.call(this); }, set(v) { _ga.set.call(this, v * transit); } });
-      paths(false); electrons(false);
-      // nucleus: headshot cross-fades into the SATE recorder
-      const nr = s * 0.28 * (1 - 0.25 * q2);
-      const headA = (1 - win(q1, 0.15, 0.6)) * atomA;
-      if (headA > 0.01) {
-        ctx.save(); ctx.globalAlpha = headA;
-        ctx.beginPath(); ctx.arc(cx, cy, nr, 0, Math.PI * 2); ctx.closePath();
-        ctx.fillStyle = C.soft; ctx.fill(); ctx.clip();
-        if (headOK) {
-          const iw = head.naturalWidth, ih = head.naturalHeight, sc = (2 * nr) / Math.min(iw, ih);
-          const top = clamp(cy - ih * sc * 0.42, cy + nr - ih * sc, cy - nr);   // keep the circle fully covered
-          ctx.drawImage(head, cx - iw * sc / 2, top, iw * sc, ih * sc);
-        } else {
-          ctx.fillStyle = C.blue; ctx.font = `750 ${Math.round(nr * 0.62)}px "Bricolage Grotesque", Arial, sans-serif`;
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TN', cx, cy + nr * 0.04);
-        }
-        ctx.restore();
-      }
-      // ring 1 closes, ring 2 reaches about half: where SATE is today
-      if (q1 > 0.5) {
-        const r1 = s * RINGS[0] * (1 - 0.25 * q2), r2 = s * RINGS[1] * (1 - 0.25 * q2);
-        ctx.lineWidth = 2.2; ctx.strokeStyle = C.blue; ctx.lineCap = 'round';
-        ctx.globalAlpha = atomA;
-        ctx.beginPath(); ctx.arc(cx, cy, r1, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * win(q1, 0.55, 0.95)); ctx.stroke();
-        ctx.globalAlpha = 0.6 * atomA;
-        ctx.beginPath(); ctx.arc(cx, cy, r2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * 0.55 * win(q1, 0.7, 1)); ctx.stroke();
-        ctx.lineCap = 'butt';
-      }
-      paths(true); electrons(true);
-      const devA = win(q1, 0.3, 0.8) * atomA;
-      if (devA > 0.01 && device.complete && device.naturalWidth) {
-        const dh = s * 0.6 * (1 - 0.25 * q2), dw = dh * device.naturalWidth / device.naturalHeight;
-        const lift = (1 - win(q1, 0.3, 1)) * s * 0.12;
-        ctx.save(); ctx.globalAlpha = devA;
-        ctx.translate(cx, cy + lift); ctx.rotate((1 - win(q1, 0.3, 1)) * -0.18);
-        ctx.drawImage(device, -dw * 0.5, -dh * 0.5, dw, dh);
-        ctx.restore();
-      }
-      delete ctx.globalAlpha; ctx.restore();
-    }
-
-    // --- scene 3 and 4: three travellers leave the atom
-    if (q2 > 0) {
-      const er = Math.max(3.5, s / 80);
-      const land = [win(q2, 0, 0.8), win(q2, 0.1, 0.9), win(q2, 0.2, 1)];
-      const p0 = { x: lerp(pos[0].x, N[0].x, land[0]), y: lerp(pos[0].y, N[0].y, land[0]) };
-      const p1 = { x: lerp(pos[1].x, N[1].x, land[1]), y: lerp(pos[1].y, N[1].y, land[1]) };
-      // the rider lands on the second date, then rides the thread down
-      const riderStart = { x: lerp(pos[2].x, N[1].x, land[2]), y: lerp(pos[2].y, N[1].y, land[2]) };
-      const onThread = land[2] >= 1 ? 1 : 0;
-      let rider = onThread ? { x: tx, y: tipY } : riderStart;
-      // scene 5: the rider leaves the end of the thread for the email
-      if (q4 > 0) rider = { x: lerp(tx, D.x, win(q4, 0, 0.6)), y: lerp(Math.min(tipY, Rl.bottom), D.y, win(q4, 0, 0.6)) };
-
-      // thread from the second date to the rider
-      if (onThread && tipY > N[1].y + 1) {
-        const end = q4 > 0 ? Rl.bottom : tipY;
-        ctx.globalAlpha = 1; ctx.strokeStyle = C.blue; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(tx, Math.max(-10, N[1].y)); ctx.lineTo(tx, Math.min(H + 10, end)); ctx.stroke();
-        // stops: one ring per heading; filled once the thread has passed it
-        stops.forEach(h => {
-          const r = h.getBoundingClientRect(), y = r.top + r.height / 2;
-          const passed = end >= y;
-          h.classList.toggle('is-lit', passed);
-          if (y < -20 || y > H + 20) return;
-          ctx.beginPath(); ctx.arc(tx, y, 6, 0, Math.PI * 2);
-          ctx.fillStyle = passed ? C.blue : C.paper; ctx.fill();
-          ctx.lineWidth = 2; ctx.strokeStyle = passed ? C.blue : C.rule; ctx.stroke();
-        });
-      } else stops.forEach(h => h.classList.remove('is-lit'));
-
-      ctx.fillStyle = C.spark; ctx.globalAlpha = 1;
-      for (const p of [p0, p1]) { ctx.beginPath(); ctx.arc(p.x, p.y, er, 0, Math.PI * 2); ctx.fill(); }
-      // the rider glows a little so the eye can follow it
-      const fadeRider = q4 > 0.6 ? 1 - win(q4, 0.6, 0.9) : 1;
-      ctx.globalAlpha = 0.18 * fadeRider; ctx.beginPath(); ctx.arc(rider.x, rider.y, er * 2.6, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = fadeRider; ctx.beginPath(); ctx.arc(rider.x, rider.y, er, 0, Math.PI * 2); ctx.fill();
-
-      // --- scene 5: the small atom forms around the rider's landing point
-      if (q4 > 0.4) {
-        const f = win(q4, 0.4, 1), ms = D.w;
-        const nr = ms * 0.2;
-        ctx.globalAlpha = f;
-        ctx.save(); ctx.beginPath(); ctx.arc(D.x, D.y, nr * f, 0, Math.PI * 2); ctx.fillStyle = C.soft; ctx.fill(); ctx.clip();
-        if (headOK) { const iw = head.naturalWidth, ih = head.naturalHeight, sc = (2 * nr) / Math.min(iw, ih); ctx.drawImage(head, D.x - iw * sc / 2, clamp(D.y - ih * sc * 0.42, D.y + nr - ih * sc, D.y - nr), iw * sc, ih * sc); }
-        else { ctx.fillStyle = C.blue; ctx.font = `750 ${Math.round(nr * 0.62)}px "Bricolage Grotesque", Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TN', D.x, D.y + nr * 0.04); }
-        ctx.restore();
-        E.forEach((e, i) => {
-          const sh = SHELL[e.si];
-          const R = ms * (e.si ? 0.42 : 0.3);
-          const a = spin * sh.speed + (e.k / sh.n) * Math.PI * 2 + e.si * 0.7;
-          const o = orbitPoint(D.x, D.y, R, a, sh.tilt, sh.rot);
-          const p = { x: lerp(rider.x, o.x, f), y: lerp(rider.y, o.y, f) };
-          ctx.globalAlpha = f * (o.z < 0 ? 0.5 : 1);
-          ctx.beginPath(); ctx.arc(p.x, p.y, 3.2 + o.z, 0, Math.PI * 2); ctx.fill();
-        });
-        ctx.strokeStyle = C.ink; ctx.lineWidth = 1;
-        SHELL.forEach((sh, si) => {
-          const R = ms * (si ? 0.42 : 0.3);
-          ctx.globalAlpha = 0.22 * f; ctx.beginPath();
-          for (let i = 0; i <= 72; i++) { const q = orbitPoint(D.x, D.y, R, (i / 72) * Math.PI * 2, sh.tilt, sh.rot); i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }
-          ctx.stroke();
-        });
-      }
-    } else stops.forEach(h => h.classList.remove('is-lit'));
-    ctx.globalAlpha = 1;
+    if (r.bottom < 0 || r.top > vh) return;
+    const p = clamp((vh - r.top) / (vh + r.height));   // 0 entering, 1 leaving
+    awTilt.style.transform = `rotateY(-11deg) rotateX(${lerp(8, -3, p).toFixed(2)}deg) translate3d(0, ${lerp(18, -18, p).toFixed(1)}px, 0)`;
   }
 
-  /* DOM side of the film: text and media, also pure functions of scroll */
-  const restTop = el => el.getBoundingClientRect().top - (el._ty || 0);   // measure without our own offset
-  function stage(F) {
-    applyPalette();
-    // scene 1 text steps aside as the atom leaves
-    const out = F.q1;
-    aboutText.style.transform = `translate3d(0, ${(-out * 90).toFixed(1)}px, 0)`;
-    aboutText.style.opacity = String(1 - win(out, 0, 0.55));
-    tile.style.opacity = String(1 - win(out, 0, 0.3));
-    tile.style.transform = `translate3d(0, ${(-out * 40).toFixed(1)}px, 0)`;
-    // every [data-in] arrives while it climbs from the bottom to 78% of the screen
-    for (const el of ins) {
-      const p = smooth((H * 0.98 - restTop(el)) / (H * 0.2));
-      el._ty = (1 - p) * 28;
-      el.style.transform = `translate3d(0, ${el._ty.toFixed(1)}px, 0)`;
-      el.style.opacity = String(0.08 + 0.92 * p);
-    }
-    // the video opens out of a small circle, like the nucleus it came from
-    const v = iris.getBoundingClientRect();
-    const pv = smooth((H * 0.95 - v.top) / (H * 0.6));
-    iris.style.clipPath = pv >= 1 ? 'none' : `circle(${(7 + pv * 70).toFixed(2)}% at 50% 50%)`;
-    // photos rise one after another
-    for (const row of rises) {
-      const top = restTop(row.children[0]);
-      [...row.children].forEach((c, i) => {
-        const p = smooth((H * 1.0 - top) / (H * 0.32) - i * 0.12);
-        c._ty = (1 - p) * 70;
-        c.style.transform = `translate3d(0, ${c._ty.toFixed(1)}px, 0)`;
-        c.style.opacity = String(0.15 + 0.85 * p);
-      });
-    }
-    // progress line and the active section in the bar
-    const max = document.documentElement.scrollHeight - H;
-    bar.style.transform = `scaleX(${clamp(scrollY / Math.max(1, max)).toFixed(4)})`;
-    let cur = null;
-    navSecs.forEach(s => { if (s.getBoundingClientRect().top <= H * 0.4) cur = s.id; });
-    if (scrollY >= max - 4) cur = 'contact';
-    navLinks.forEach(a => a.classList.toggle('is-active', a.dataset.section === cur));
+  /* ---------- Listening Station video plays on its own layer ---------- */
+  const lsLayer = $('#ls-layer'), video = $('#ls-video'), playBtn = $('#ls-play');
+  playBtn?.addEventListener('click', () => {
+    if (pinMq.matches && Math.abs((N - 1) - kNow) > 0.4) gotoProject(N - 1);
+    lsLayer.classList.add('is-playing'); video.controls = true; video.play().catch(() => {});
+  });
+  video?.addEventListener('ended', () => { lsLayer.classList.remove('is-playing'); video.controls = false; });
+  function guardVideo(k, r) {
+    if (!video || video.paused) return;
+    const away = r.bottom < 0 || r.top > innerHeight || (pinMq.matches && Math.abs((N - 1) - k) > 0.6);
+    if (away) { video.pause(); lsLayer.classList.remove('is-playing'); video.controls = false; }
   }
 
-  /* one loop: Lenis (if any), then compose -> stage -> draw.
-     The canvas redraws every frame only while an atom is spinning on screen or the page moves. */
-  let lastY = -1, lastT = performance.now(), F = null;
-  function frame(now) {
-    if (lenis) lenis.raf(now);
-    const dt = Math.min((now - lastT) / 1000, 1 / 20); lastT = now;
-    const moved = scrollY !== lastY; lastY = scrollY;
-    if (!reduceMotion.matches) spin += dt * speed.x;
-    if (moved || !F) { F = compose(); stage(F); }
-    const atomOnScreen = (F.q2 < 1 && F.B.top < H * 1.4) || F.q4 > 0.3 || F.A.bottom > 0;
-    if (moved || (atomOnScreen && !reduceMotion.matches)) { if (!moved) F = compose(); draw(F); }
-    requestAnimationFrame(frame);
+  /* ---------- Outside the lab: photos drift at slightly different speeds ---------- */
+  const shots = $$('.outside__photos .shot'), outside = $('#outside');
+  function stageOutside(vh, r) {
+    if (reduceMotion.matches) return;
+    const c = (r.top + r.height / 2 - vh / 2) / vh;  // 0 when the section is centred
+    shots.forEach(s => s.style.setProperty('--py', (c * vh * (+s.dataset.par || 0)).toFixed(1) + 'px'));
   }
-  size(); F = compose(); stage(F); draw(F);
-  requestAnimationFrame(frame);
-  addEventListener('resize', () => { size(); F = compose(); stage(F); draw(F); });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { size(); draw(F); });
-  document.fonts?.ready.then(() => { F = compose(); stage(F); draw(F); });
-  head.addEventListener('load', () => draw(compose()));
-  device.addEventListener('load', () => draw(compose()));
-  slotA.addEventListener('pointerenter', () => speed.to(2.4));
-  slotA.addEventListener('pointerleave', () => speed.to(1));
 
-  /* ---------------- Video: custom play button ---------------- */
-  (() => {
-    const v = $('#ls-video'), btn = $('#ls-play'); if (!v || !btn) return;
-    const wrap = v.parentElement;
-    btn.addEventListener('click', () => { v.controls = true; v.play().catch(() => {}); wrap.classList.add('is-playing'); });
-    v.addEventListener('ended', () => wrap.classList.remove('is-playing'));
-  })();
+  /* ---------- Contact: the email leans toward the pointer ---------- */
+  const mag = $('.magnetic');
+  if (mag && finePointer.matches && !reduceMotion.matches) {
+    const mx = new Spring(0, { damping: 0.7, response: 0.35 }), my = new Spring(0, { damping: 0.7, response: 0.35 });
+    const draw = () => { mag.style.transform = `translate3d(${mx.x.toFixed(1)}px, ${my.x.toFixed(1)}px, 0)`; };
+    mx.on(draw); my.on(draw);
+    mag.addEventListener('pointermove', e => { const r = mag.getBoundingClientRect(); mx.to((e.clientX - r.left - r.width / 2) * 0.06); my.to((e.clientY - r.top - r.height / 2) * 0.12); });
+    mag.addEventListener('pointerleave', () => { mx.to(0); my.to(0); });
+  }
 
-  /* ---------------- Awards: certificate follows the pointer ---------------- */
-  (() => {
-    const peek = $('#peek'), pimg = $('img', peek), rows = $$('.award');
-    if (!peek || !rows.length) return;
-    const px = new Spring(0, { damping: 1, response: 0.32 }), py = new Spring(0, { damping: 1, response: 0.32 });
-    const ps = new Spring(0, { damping: 1, response: 0.3 });
-    let rot = 0, lastX = 0, inside = false;
-    const render = () => {
-      const s = ps.x;
-      peek.style.opacity = String(clamp(s));
-      peek.style.transform = `translate3d(${px.x + 24}px, ${py.x - 90}px, 0) rotate(${rot.toFixed(2)}deg) scale(${0.85 + 0.15 * s})`;
-    };
-    px.on(render); py.on(render); ps.on(render);
-    // small previews (assets/img/peek/*), fetched while the browser is idle after load
-    const previewOf = img => img.getAttribute('src').replace('assets/img/', 'assets/img/peek/');
-    const cache = new Map();
-    const preload = src => {
-      if (!cache.has(src)) { const im = new Image(); im.decoding = 'async'; im.src = src; cache.set(src, im.decode ? im.decode().catch(() => {}) : Promise.resolve()); }
-      return cache.get(src);
-    };
-    const warm = () => rows.forEach(r => preload(previewOf($('img', r))));
-    addEventListener('load', () => (window.requestIdleCallback || setTimeout)(warm, { timeout: 1500 }));
-    // Show the certificate of whatever row is under the pointer: when the pointer moves AND when the
-    // page scrolls under a still pointer (browsers send no pointer events while only the page moves).
-    let want = null, current = null, mx = -1, my = -1;
-    const hide = () => { inside = false; current = null; want = null; ps.to(0); };
-    function hoverAt(x, y, fromScroll) {
-      if (!finePointer.matches || x < 0) return;
-      const el = document.elementFromPoint(x, y);
-      const row = el && el.closest('.award');
-      if (!row || $('#lightbox').hidden === false) { if (inside) hide(); return; }
-      if (!inside) { px.jump(x); py.jump(y); }
-      inside = true;
-      if (fromScroll) { px.to(x); py.to(y); }
-      if (row === current) return;
-      current = row;
-      const src = previewOf($('img', row));
-      want = src;
-      preload(src).then(() => {
-        if (want !== src || !inside) return;      // the pointer moved on before it was ready
-        pimg.src = src; ps.to(1);
-      });
-    }
-    addEventListener('pointermove', e => {
-      if (e.pointerType !== 'mouse') return;
-      if (inside) { rot = clamp((e.clientX - lastX) * 0.4, -6, 6); }
-      lastX = e.clientX; mx = e.clientX; my = e.clientY;
-      hoverAt(mx, my, false);
-      if (inside) { px.to(mx); py.to(my); }
-    }, { passive: true });
-    addEventListener('scroll', () => requestAnimationFrame(() => hoverAt(mx, my, true)), { passive: true });
-    document.documentElement.addEventListener('pointerleave', () => { mx = my = -1; if (inside) hide(); });
-    const list = $('.awards');
-    list.addEventListener('click', () => { inside = false; current = null; ps.jump(0); });
-  })();
+  /* ---------- One frame for everything scroll-driven ---------- */
+  const FILM = window.FILM = { s: 0, k: 0, pinP: 0, research: 0, pinned: pinMq.matches, version: 0 };
+  let raf = 0, settling = 0;
+  function frame() {
+    raf = 0;
+    stepFilm();
+    const vh = innerHeight;
+    // 1. read: every measurement first, so the writes below never force a second layout in the same frame
+    const tops = scenes.map(el => el.getBoundingClientRect().top), secTops = navSecs.map(el => el.getBoundingClientRect().top);
+    const heroH = hero.offsetHeight, rRes = research.getBoundingClientRect(), rProj = projSec.getBoundingClientRect();
+    const fp = playingA() ? film.fp : (filmOn() && scrollY < 2 ? 0 : 1), f2 = playingB() ? film.fp : 0, f3 = playingC() ? film.fp : 0;
+    const rAw = awSec.getBoundingClientRect(), rOut = outside.getBoundingClientRect();
+    // 2. write
+    const s = sceneFloat(vh, tops, fp);
+    applyPalette(s);
+    nav(vh, secTops, fp);
+    stageHero(vh, heroH, fp);
+    stageFilmText(fp, f2);
+    let rp = stageResearch(vh, rRes);
+    if (playingB()) rp = clamp((vh - (rRes.top + scrollY - landY)) / (vh + rRes.height));   // the recorder keeps its Research turn
+    const { k, p } = stageProjects(vh, rProj);
+    stageFilmB(f2);
+    stageFilmC(f3);
+    stageOutside(vh, rOut);
+    guardVideo(k, rProj);
+    awEntry(vh, rAw); stageAwards(vh, rAw);
+    FILM.s = s; FILM.k = k; FILM.pinP = p; FILM.research = rp; FILM.pinned = pinMq.matches; FILM.film = fp; FILM.filmOn = filmOn(); FILM.filmPlaying = playingA(); FILM.filmY1 = landY; FILM.film2 = f2; FILM.film2Playing = playingB(); FILM.filmY2 = projY; FILM.film3 = f3; FILM.film3Playing = playingC(); FILM.filmY3 = awY; FILM.anyPlaying = film.playing; FILM.projK = projK; FILM.version++;
+    if (film.playing) request();
+    window.FILM.onFrame?.();
+  }
+  const request = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  addEventListener('scroll', request, { passive: true });
+  addEventListener('resize', () => { measureLanding(); frame(); });
+  pinMq.addEventListener?.('change', () => frame());
+  addEventListener('load', () => { measureLanding(); settleFilm(); frame(); requestAnimationFrame(() => { settleFilm(); frame(); }); setTimeout(() => { settleFilm(); settled = true; frame(); }, 400); });
+  measureLanding(); frame();
 
-  /* ---------------- Lightbox: zooms from the tapped item and back ---------------- */
+  /* ---------- Lightbox: zooms from the tapped item and back ---------- */
   (() => {
     const lb = $('#lightbox'); if (!lb) return;
     const img = $('.lightbox__img', lb), scrim = $('.lightbox__scrim', lb), cap = $('.lightbox__cap', lb);
@@ -537,7 +608,6 @@
     const prog = new Spring(0, { damping: 1, response: 0.38 });
     const dx = new Spring(0, { damping: 1, response: 0.32 }), dy = new Spring(0, { damping: 1, response: 0.32 });
     let items = [], idx = 0, thumb = null, to = null, from = { x: 0, y: 0, s: 1 }, isOpen = false, lastFocus = null;
-
     const fit = (el) => {
       const nw = el.naturalWidth || +el.getAttribute('width') || 4, nh = el.naturalHeight || +el.getAttribute('height') || 3;
       const narrow = innerWidth < 760;
@@ -565,14 +635,11 @@
       cap.style.opacity = ui; btns.forEach(b => { b.style.opacity = ui; });
     }
     prog.on(render); dx.on(render); dy.on(render);
-
     function show(i, dir = 0) {
-      idx = (i + items.length) % items.length;
-      thumb = items[idx];
+      idx = (i + items.length) % items.length; thumb = items[idx];
       const t = $('img', thumb);
       img.src = t.currentSrc || t.src; img.alt = t.alt; cap.textContent = t.alt;
-      to = fit(t);
-      img.style.width = to.w + 'px'; img.style.height = to.h + 'px';
+      to = fit(t); img.style.width = to.w + 'px'; img.style.height = to.h + 'px';
       if (dir) { dx.jump(dir * 90); dx.to(0, { damping: 1, response: 0.4 }); }
       render();
     }
@@ -585,7 +652,7 @@
       show(items.indexOf(btn));
       if (!wasOpen) { from = thumbRect(); prog.jump(0); }
       isOpen = true; prog.rest = null;
-      lb.hidden = false; document.documentElement.style.overflow = 'hidden'; lenis?.stop();
+      lb.hidden = false; root.style.overflow = 'hidden';
       dx.jump(0); dy.jump(0);
       prog.to(1, { damping: 1, response: 0.38 });
       $('.lightbox__close', lb).focus({ preventScroll: true });
@@ -598,11 +665,7 @@
       dx.jump(0); dy.jump(0);
       from = thumbRect();
       to = { ...to, x: p ? (curX - from.x * (1 - p)) / p : to.x, y: p ? (curY - from.y * (1 - p)) / p : to.y };
-      prog.rest = () => {
-        if (isOpen) return;
-        lb.hidden = true; document.documentElement.style.overflow = ''; lenis?.start();
-        lastFocus?.focus({ preventScroll: true });
-      };
+      prog.rest = () => { if (isOpen) return; lb.hidden = true; root.style.overflow = ''; lastFocus?.focus({ preventScroll: true }); };
       prog.to(0, { damping: 1, response: 0.34 });
     }
     document.addEventListener('click', e => {
@@ -620,21 +683,16 @@
       if (e.key === 'ArrowLeft' && items.length > 1) show(idx - 1, -1);
     });
     addEventListener('resize', () => { if (isOpen && thumb) { to = fit($('img', thumb)); img.style.width = to.w + 'px'; img.style.height = to.h + 'px'; render(); } });
-
     let g = null;
     img.addEventListener('pointerdown', e => {
       if (!isOpen) return;
-      img.setPointerCapture(e.pointerId);
-      dx.stop(); dy.stop();
+      img.setPointerCapture(e.pointerId); dx.stop(); dy.stop();
       g = { sx: e.clientX - dx.x, sy: e.clientY - dy.x, ox: e.clientX, oy: e.clientY, axis: null, hist: [{ x: e.clientX, y: e.clientY, t: e.timeStamp }] };
     });
     img.addEventListener('pointermove', e => {
       if (!g) return;
       const mx = e.clientX - g.ox, my = e.clientY - g.oy;
-      if (!g.axis) {
-        if (Math.hypot(mx, my) < 8) return;
-        g.axis = Math.abs(mx) > Math.abs(my) && items.length > 1 ? 'x' : 'y';
-      }
+      if (!g.axis) { if (Math.hypot(mx, my) < 8) return; g.axis = Math.abs(mx) > Math.abs(my) && items.length > 1 ? 'x' : 'y'; }
       if (g.axis === 'x') { dx.x = dx.target = e.clientX - g.sx; }
       else { let y = e.clientY - g.sy; if (y < 0) y = -rubberband(-y, innerHeight); dy.x = dy.target = y; }
       render();
@@ -648,20 +706,17 @@
       if (e.timeStamp - b.t > 80) { vx = 0; vy = 0; }
       if (d.axis === 'x') {
         const proj = dx.x + project(vx, 0.99);
-        if (proj < -110) show(idx + 1, 1);
-        else if (proj > 110) show(idx - 1, -1);
-        else dx.to(0, { velocity: vx, damping: 0.85 });
+        if (proj < -110) show(idx + 1, 1); else if (proj > 110) show(idx - 1, -1); else dx.to(0, { velocity: vx, damping: 0.85 });
       } else if (d.axis === 'y') {
         const proj = dy.x + project(vy, 0.99);
-        if (proj > 160) close();
-        else dy.to(0, { velocity: vy, damping: 0.85, response: 0.35 });
+        if (proj > 160) close(); else dy.to(0, { velocity: vy, damping: 0.85, response: 0.35 });
       }
     };
     img.addEventListener('pointerup', end);
     img.addEventListener('pointercancel', end);
   })();
 
-  /* ---------------- Contact: copy email ---------------- */
+  /* ---------- Copy email ---------- */
   $('#copy')?.addEventListener('click', async () => {
     const text = $('#email').textContent.trim();
     try { await navigator.clipboard.writeText(text); showToast('Email copied'); }

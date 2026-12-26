@@ -7,165 +7,189 @@
   <meta name="description" content="Tri Nguyen (Nguyễn Đức Trí). Computer Science at the University at Buffalo, Embedded Sensing and Computing (ESC) Group.">
   <meta property="og:title" content="Tri Nguyen">
   <meta property="og:description" content="Computer Science at the University at Buffalo, ESC Group.">
-  <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#11141a" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23005BBB'/%3E%3Ctext x='32' y='42' font-family='Helvetica,Arial' font-weight='800' font-size='28' text-anchor='middle' fill='%23fff'%3ET%3C/text%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..600;1,8..60,400&display=swap">
-  <link rel="preload" as="image" href="assets/img/sate-device.webp">
+  <meta name="theme-color" content="#16191f">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 4l24 14v28L32 60 8 46V18z' fill='%2316191f' stroke='%232f9fd0' stroke-width='4'/%3E%3C/svg%3E">
+  <link rel="preload" as="font" type="font/woff2" href="fonts/barlow-condensed-latin-700-normal.woff2" crossorigin>
+  <link rel="preload" as="image" href="assets/img/portrait-cut.webp">
+  <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      var ok = matchMedia('(min-width: 901px) and (prefers-reduced-motion: no-preference)').matches && 'WebGLRenderingContext' in window;
+      if (ok) document.documentElement.classList.add('film');
+    })();
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <!-- The film: one canvas behind the page. The carbon atom travels through every scene. -->
-  <canvas class="film" id="film" aria-hidden="true"></canvas>
-  <div class="grain" aria-hidden="true"></div>
+  <!-- Background: colour and light follow the scroll (script.js). The graphite sheet is drawn in WebGL (graphene.js). -->
+  <div class="bg" data-overlap-ok aria-hidden="true">
+    <div class="bg__blue"></div>
+    <div class="bg__warm"></div>
+    <div class="bg__prism"></div>
+  </div>
+  <canvas class="gl" id="gl" data-overlap-ok aria-hidden="true"></canvas>
+  <div class="grain" data-overlap-ok aria-hidden="true"></div>
 
-  <header class="top">
+  <header class="top" id="top">
     <div class="w top__inner">
       <a class="top__name" href="#about">Tri Nguyen</a>
       <nav class="top__nav" aria-label="Sections">
         <a href="#research" data-section="research">Research</a>
-        <a href="#news" data-section="news">News</a>
-        <a href="#before-ub" data-section="before-ub">Before UB</a>
+        <a href="#projects" data-section="projects">Projects</a>
+        <a href="#awards" data-section="awards">Awards</a>
         <a href="#contact" data-section="contact">Contact</a>
       </nav>
     </div>
-    <div class="top__progress" aria-hidden="true"><span id="progress"></span></div>
   </header>
 
   <main id="main">
-    <!-- SCENE 1: the nucleus -->
-    <section class="about" id="about">
-      <div class="w about__grid">
-        <div class="about__text" data-out>
-          <h1 class="about__name"><span class="ln"><span>Tri</span></span> <span class="ln"><span>Nguyen</span></span></h1>
-          <p class="about__vn">Nguyễn Đức Trí</p>
-          <p class="about__role"><a href="https://cse.buffalo.edu/~wenyaoxu/esc.html">Embedded Sensing and Computing (ESC) Group</a><br>B.S. Computer Science, University at Buffalo</p>
-          <div class="about__bio">
-            <p>I'm a first-year Computer Science student at the University at Buffalo.</p>
-            <p>If I had to describe myself in one word, it would be "Carbon." Carbon bonds with almost every element, and I think my strength is the same. I work best with other people, when our different ideas come together.</p>
-          </div>
-          <ul class="about__links">
-            <li><a href="mailto:ductring@buffalo.edu">ductring@buffalo.edu</a></li>
-            <li><a href="https://github.com/dtri2206" target="_blank" rel="noopener">GitHub</a></li>
-          </ul>
-        </div>
-        <div class="slot slot--atom" id="slot-atom">
-          <img class="sr-only" src="assets/img/headshot.jpg" alt="Tri Nguyen" onerror="this.remove()">
-          <div class="element" id="element" role="img" aria-label="Carbon: atomic number 6, atomic mass 12.011, electron configuration 1s2 2s2 2p2">
-            <span class="element__z">6</span>
-            <span class="element__sym">C</span>
-            <span class="element__name">Carbon</span>
-            <span class="element__mass">12.011</span>
-            <span class="element__conf">1s² 2s² 2p²</span>
-          </div>
-        </div>
+    <!-- 1 · Hero -->
+    <section class="hero scene" id="about" data-scene="0">
+      <div class="slot slot--hero" id="slot-hero" aria-hidden="true"></div>
+      <h1 class="hero__name" aria-label="Tri Nguyen">
+        <span class="hero__line" aria-hidden="true" data-split>Tri</span>
+        <span class="hero__line" aria-hidden="true" data-split>Nguyen</span>
+        <span class="hero__sheen" aria-hidden="true"><span>Tri</span><span>Nguyen</span></span>
+      </h1>
+      <img class="hero__person" src="assets/img/portrait-cut.webp" width="780" height="1264" alt="Tri Nguyen" data-overlap-ok>
+      <div class="hero__copy">
+        <p class="hero__vn">Nguyễn Đức Trí</p>
+        <p class="hero__role">B.S. Computer Science, University at Buffalo<br><a href="https://cse.buffalo.edu/~wenyaoxu/esc.html">Embedded Sensing and Computing (ESC) Group</a></p>
+        <p class="hero__bio">If I had to describe myself in one word, it would be Carbon: it bonds with almost every element. I work best with other people.</p>
+        <p class="hero__links">
+          <a class="btn btn--solid" href="mailto:ductring@buffalo.edu">ductring@buffalo.edu</a>
+          <a class="btn btn--line" href="https://github.com/dtri2206" target="_blank" rel="noopener">GitHub</a>
+          <a class="btn btn--line" href="#" data-cv hidden>CV</a>
+        </p>
       </div>
-      <p class="cue" aria-hidden="true"><span></span>Scroll</p>
     </section>
 
-    <!-- SCENE 2: orbits flatten into SATE's five layers -->
-    <section class="sec" id="research">
-      <div class="w sec__grid">
-        <h2 class="sec__name" data-in>Research</h2>
-        <div class="sec__body">
-          <div class="sate">
-            <div class="sate__text">
-              <p class="lead" data-in>I work on SATE, which starts from one idea: a small recorder that can understand a person from sound alone.</p>
-              <p data-in>Today it does the first step, understanding how one child uses English, and turns a conversation into a transcript and language measures. The next steps are about hearing more: more languages, and more of the everyday sounds around a person.</p>
-              <p data-in><a class="textlink" href="https://sate.agency/" target="_blank" rel="noopener">sate.agency</a></p>
-            </div>
-            <div class="slot slot--layers" id="slot-layers" role="img" aria-label="The SATE recorder inside five rings. The first ring is complete, the second is in progress, the outer three are ahead."></div>
-          </div>
+    <!-- 2 · Research -->
+    <section class="research scene" id="research" data-scene="1">
+      <div class="w research__grid">
+        <div class="research__text">
+          <h2 class="title" data-reveal><span>Research</span></h2>
+          <p class="lead" data-in>I work on SATE, which starts from one idea: a small recorder that can understand a person from sound alone.</p>
+          <p data-in>Today it does the first step, understanding how one child uses English, and turns a conversation into a transcript and language measures. The next steps are about hearing more: more languages, and more of the everyday sounds around a person.</p>
+          <p data-in><a class="textlink" href="https://sate.agency/" target="_blank" rel="noopener">sate.agency</a></p>
+        </div>
+        <div class="research__stage">
+          <div class="slot slot--table" id="slot-table" aria-hidden="true"></div>
+          <span class="device__shadow" id="device-shadow" aria-hidden="true"></span>
+          <img class="device" id="device" src="assets/img/sate-device.webp" width="944" height="1400" alt="The SATE recorder" data-overlap-ok>
         </div>
       </div>
     </section>
 
-    <!-- SCENE 3: two electrons land as the two dates -->
-    <section class="sec" id="news">
-      <div class="w sec__grid">
-        <h2 class="sec__name" data-in>News</h2>
-        <div class="sec__body">
-          <dl class="news">
-            <div data-in><span class="dot" data-dot></span><dt>Fall 2026</dt><dd>Started my B.S. in Computer Science at the University at Buffalo.</dd></div>
-            <div data-in><span class="dot" data-dot></span><dt>Sep 2026</dt><dd>Joined the ESC Group.</dd></div>
-          </dl>
-        </div>
-      </div>
-    </section>
+    <!-- 3 · Projects: three layers of the graphite stack (pinned on wide screens) -->
+    <section class="projects scene" id="projects" data-scene="2">
+      <div class="projects__pin">
+        <h2 class="title projects__title" data-reveal><span>Projects</span></h2>
+        <div class="slot slot--stack" id="slot-stack" aria-hidden="true"></div>
 
-    <!-- SCENE 4: one electron pulls a thread through Before UB -->
-    <section class="sec" id="before-ub">
-      <div class="w sec__grid">
-        <h2 class="sec__name" data-in>Before UB<span>High School for the Gifted, VNU-HCM</span></h2>
-        <div class="sec__body thread-host">
-          <span class="rail" id="rail" aria-hidden="true"></span>
-          <article class="work">
-            <h3 data-stop>Listening Station, 2025</h3>
-            <p data-in>A Vietnamese voice assistant for people who come to the Nụ Cười meal program of Bông Sen Charity in Ho Chi Minh City. It records and transcribes a conversation, finds urgent needs like medical or financial aid, and organizes the case for the volunteers. I built it with Google Speech-to-Text and Text-to-Speech after volunteering in the kitchen, where many people had problems much bigger than hunger.</p>
-            <div class="video wide" id="iris">
-              <video id="ls-video" preload="none" playsinline poster="assets/img/listening-station-poster.jpg" width="1920" height="1080">
-                <source src="assets/video/listening-station.mp4" type="video/mp4">
-              </video>
-              <button class="video__play" id="ls-play" type="button"><span class="video__icon" aria-hidden="true"></span>Play the demo (4:31)</button>
-            </div>
-            <div class="photos photos--4 wide" data-group="volunteer" data-rise>
-              <button class="shot" data-zoom><img src="assets/img/volunteer-2.jpg" width="1200" height="900" loading="lazy" alt="Cooking rice at Quán cơm Nụ Cười 9"></button>
-              <button class="shot" data-zoom><img src="assets/img/volunteer-1.jpg" width="1160" height="1276" loading="lazy" alt="Handing out meals on the street"></button>
-              <button class="shot" data-zoom><img src="assets/img/volunteer-9.jpg" width="2000" height="1500" loading="lazy" alt="Lunch service at the community kitchen"></button>
-              <button class="shot" data-zoom><img src="assets/img/volunteer-5.jpg" width="1200" height="900" loading="lazy" alt="The volunteer team at Nụ Cười"></button>
-            </div>
-          </article>
-
-          <article class="work">
-            <h3 data-stop>Awards</h3>
-            <p class="hint" data-in>Select an award to see the certificate.</p>
-            <ul class="awards" data-group="awards">
-              <li data-in><button class="award" data-zoom><span class="award__year">2025</span><span class="award__title">First Prize, BME Innovation Competition</span><img src="assets/img/award-bmei.jpg" width="1467" height="965" loading="lazy" alt="BME Innovation Competition 2025, first prize certificate"></button></li>
-              <li data-in><button class="award" data-zoom><span class="award__year">2025</span><span class="award__title">Proficiency Award, Australian Mathematics Competition, Senior Division</span><img src="assets/img/award-amc.jpg" width="1166" height="1600" loading="lazy" alt="Australian Mathematics Competition 2025, proficiency award"></button></li>
-              <li data-in><button class="award" data-zoom><span class="award__year">2025</span><span class="award__title">Volunteer Leader, Bông Sen Charity, Nụ Cười meal program</span><img src="assets/img/award-volunteer-leader.jpg" width="1600" height="1084" loading="lazy" alt="Volunteer leader certificate from Bông Sen Charity"></button></li>
-              <li data-in><button class="award" data-zoom><span class="award__year">2025</span><span class="award__title">Co-founder, The Enten Project</span><img src="assets/img/award-enten.jpg" width="1472" height="1040" loading="lazy" alt="Co-founder certificate, The Enten Project"></button></li>
-              <li data-in><button class="award" data-zoom><span class="award__year">2022–25</span><span class="award__title">Excellent Student for three years, High School for the Gifted, VNU-HCM and Lê Quý Đôn Secondary School</span><img src="assets/img/award-excellent-2024.jpg" width="1600" height="1121" loading="lazy" alt="Excellent Student certificate, 2024-2025"></button></li>
-              <li data-in><button class="award" data-zoom><span class="award__year">2022–23</span><span class="award__title">Third Place, Ho Chi Minh City Excellent Student Award</span><img src="assets/img/award-hcmc-third.jpg" width="1600" height="1200" loading="lazy" alt="Third place plaque, Ho Chi Minh City Excellent Student Award"></button></li>
-              <li data-in><button class="award" data-zoom><span class="award__year">2022–23</span><span class="award__title">Academic Excellence, District Math Competition</span><img src="assets/img/award-district-math.jpg" width="1600" height="1093" loading="lazy" alt="District Math Competition certificate"></button></li>
-              <li data-in><button class="award" data-zoom><span class="award__year">2022–23</span><span class="award__title">Consolation Prize, District Casio Competition</span><img src="assets/img/award-casio.jpg" width="1600" height="1105" loading="lazy" alt="District Casio Competition certificate"></button></li>
-            </ul>
-          </article>
-
-          <article class="work">
-            <h3 data-stop>Outside the lab</h3>
-            <p data-in>I play soccer with my friends (our class got third place at the Năng Khiếu Championship 2025), I have kept ants for three years, and I play billiards, where I got a bronze medal at a club tournament.</p>
-            <div class="photos photos--3 wide" data-group="outside" data-rise>
-              <button class="shot" data-zoom><img src="assets/img/soccer-team.jpg" width="1400" height="1050" loading="lazy" alt="Our class team with the third place trophy"></button>
-              <button class="shot" data-zoom><img src="assets/img/ants.jpg" width="933" height="1400" loading="lazy" alt="Taking care of an ant nest"></button>
-              <button class="shot" data-zoom><img src="assets/img/billiards-medal.jpg" width="1050" height="1400" loading="lazy" alt="Holding the bronze medal at the billiards club"></button>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- SCENE 5: the atom forms again beside the email -->
-    <section class="sec sec--last" id="contact">
-      <div class="w sec__grid">
-        <h2 class="sec__name" data-in>Contact</h2>
-        <div class="sec__body contact">
-          <div class="contact__text">
-            <p class="mail" data-in><a href="mailto:ductring@buffalo.edu" id="email">ductring@buffalo.edu</a> <button class="copy" id="copy" type="button">Copy email</button></p>
-            <p class="contact__more" data-in><a class="textlink" href="https://cse.buffalo.edu/~wenyaoxu/esc.html">ESC Group, University at Buffalo</a><br><a class="textlink" href="https://github.com/dtri2206" target="_blank" rel="noopener">github.com/dtri2206</a></p>
+        <article class="proj" data-proj="0">
+          <div class="proj__media layer layer--dash" data-overlap-ok>
+            <button class="layer__face" type="button" data-zoom aria-label="Open the staff dashboard screenshot"><img src="assets/img/project-dashboard.jpg" width="1470" height="652" loading="lazy" alt="Mì Sài Gòn 0đ staff dashboard, statistics view: meals over the last 30 days and a comparison between eateries"></button>
           </div>
-          <div class="slot slot--mini" id="slot-mini" aria-hidden="true"></div>
+          <div class="proj__text">
+            <p class="proj__year">2026</p>
+            <h3 class="proj__name">Mì Sài Gòn 0đ check-in system</h3>
+            <p>The system behind Bông Sen Charity's free meal program. People sign up for a member card through a QR code at each partner eatery, and the eatery scans the card to record every meal. I built the sign-up site, the QR check-in page, the staff dashboard and the database behind them (Google Apps Script, Supabase/Postgres, Next.js). It is used at 13 eateries in 5 provinces.</p>
+          </div>
+        </article>
+
+        <article class="proj" data-proj="1">
+          <div class="proj__media layer" data-overlap-ok>
+            <button class="layer__face" type="button" data-zoom aria-label="Open the Mì Sài Gòn 0đ website screenshot"><img src="assets/img/project-misaigon.jpg" width="1600" height="1000" loading="lazy" alt="Mì Sài Gòn 0đ website, opening screen with the total number of meals"></button>
+          </div>
+          <div class="proj__text">
+            <p class="proj__year">2026</p>
+            <h3 class="proj__name">Mì Sài Gòn 0đ website</h3>
+            <p>A website for the same program, where each scroll moves to the next screen and the scene plays by itself. It shows how many free meals have been given (over 8,500 so far), where, and how to get a card. The numbers come straight from the database, as totals only.</p>
+            <p class="proj__actions"><a class="btn btn--line" href="https://misaigon-promo.vercel.app/auto" target="_blank" rel="noopener">misaigon-promo.vercel.app/auto</a></p>
+          </div>
+        </article>
+
+        <article class="proj" data-proj="2">
+          <div class="proj__media layer layer--video" data-overlap-ok id="ls-layer">
+            <video id="ls-video" preload="none" playsinline poster="assets/img/listening-station-poster.jpg" width="1920" height="1080">
+              <source src="assets/video/listening-station.mp4" type="video/mp4">
+            </video>
+          </div>
+          <div class="proj__photos" data-group="volunteer">
+            <button class="thin" type="button" data-zoom><img src="assets/img/volunteer-2.jpg" width="1200" height="900" loading="lazy" alt="Cooking rice at Quán cơm Nụ Cười 9"></button>
+            <button class="thin" type="button" data-zoom><img src="assets/img/volunteer-1.jpg" width="1160" height="1276" loading="lazy" alt="Handing out meals on the street"></button>
+            <button class="thin" type="button" data-zoom><img src="assets/img/volunteer-9.jpg" width="2000" height="1500" loading="lazy" alt="Lunch service at the community kitchen"></button>
+            <button class="thin" type="button" data-zoom><img src="assets/img/volunteer-5.jpg" width="1200" height="900" loading="lazy" alt="The volunteer team at Nụ Cười"></button>
+          </div>
+          <div class="proj__text">
+            <p class="proj__year">2025</p>
+            <h3 class="proj__name">Listening Station</h3>
+            <p>A Vietnamese voice assistant for people who come to the Nụ Cười meal program of Bông Sen Charity in Ho Chi Minh City. It records and transcribes a conversation, finds urgent needs like medical or financial aid, and organizes the case for the volunteers. I built it with Google Speech-to-Text and Text-to-Speech after volunteering in the kitchen, where many people had problems much bigger than hunger.</p>
+            <p class="proj__actions"><button class="btn btn--solid" id="ls-play" type="button"><span class="play" aria-hidden="true"></span>Play the demo (4:31)</button></p>
+          </div>
+        </article>
+
+        <nav class="projects__index" aria-label="Projects">
+          <button type="button" data-goto="0">Check-in system</button>
+          <button type="button" data-goto="1">Mì Sài Gòn 0đ website</button>
+          <button type="button" data-goto="2">Listening Station</button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- 4 · Awards: graphite turns into diamond -->
+    <section class="awards scene" id="awards" data-scene="3">
+      <div class="w awards__grid">
+        <div class="awards__text">
+        <h2 class="title" data-reveal><span>Awards</span></h2>
+        <ul class="awards__list" data-group="awards">
+          <li data-in><button class="award" type="button" data-zoom><span class="award__year">2025</span><span class="award__title">First Prize, BME Innovation Competition</span><img src="assets/img/award-bmei.jpg" width="1467" height="965" loading="lazy" alt="BME Innovation Competition 2025, first prize certificate"></button></li>
+          <li data-in><button class="award" type="button" data-zoom><span class="award__year">2025</span><span class="award__title">Proficiency Award, Australian Mathematics Competition, Senior Division</span><img src="assets/img/award-amc.jpg" width="1166" height="1600" loading="lazy" alt="Australian Mathematics Competition 2025, proficiency award"></button></li>
+          <li data-in><button class="award" type="button" data-zoom><span class="award__year">2025</span><span class="award__title">Volunteer Leader, Bông Sen Charity, Nụ Cười meal program</span><img src="assets/img/award-volunteer-leader.jpg" width="1600" height="1084" loading="lazy" alt="Volunteer leader certificate from Bông Sen Charity"></button></li>
+          <li data-in><button class="award" type="button" data-zoom><span class="award__year">2025</span><span class="award__title">Co-founder, The Enten Project</span><img src="assets/img/award-enten.jpg" width="1472" height="1040" loading="lazy" alt="Co-founder certificate, The Enten Project"></button></li>
+          <li data-in><button class="award" type="button" data-zoom><span class="award__year">2022–25</span><span class="award__title">Excellent Student for three years, High School for the Gifted, VNU-HCM and Lê Quý Đôn Secondary School</span><img src="assets/img/award-excellent-2024.jpg" width="1600" height="1121" loading="lazy" alt="Excellent Student certificate, 2024-2025"></button></li>
+        </ul>
         </div>
+        <div class="awards__stage" id="awards-stage" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <!-- 5 · Outside the lab -->
+    <section class="outside scene" id="outside" data-scene="4">
+      <div class="w outside__grid">
+        <h2 class="title" data-reveal><span>Outside the lab</span></h2>
+        <p class="outside__text" data-in>I play soccer with my friends (our class got third place at the Năng Khiếu Championship 2025), I have kept ants for three years, and I play billiards, where I got a bronze medal at a club tournament.</p>
+        <div class="outside__photos" data-group="outside">
+          <button class="shot shot--big" type="button" data-zoom data-par="0.05"><img src="assets/img/soccer-team.jpg" width="1400" height="1050" loading="lazy" alt="Our class team with the third place trophy"></button>
+          <button class="shot shot--a" type="button" data-zoom data-par="-0.03"><img src="assets/img/ants.jpg" width="933" height="1400" loading="lazy" alt="Taking care of an ant nest"></button>
+          <button class="shot shot--b" type="button" data-zoom data-par="0.03"><img src="assets/img/billiards-medal.jpg" width="1050" height="1400" loading="lazy" alt="Holding the bronze medal at the billiards club"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 · Contact: the sheet closes into one hexagon -->
+    <section class="contact scene" id="contact" data-scene="5">
+      <div class="w contact__grid">
+        <div class="contact__text">
+          <h2 class="title" data-reveal><span>Contact</span></h2>
+          <p class="mail" data-in><a href="mailto:ductring@buffalo.edu" id="email" class="magnetic">ductring@buffalo.edu</a></p>
+          <p class="contact__links" data-in>
+            <button class="btn btn--solid" id="copy" type="button">Copy email</button>
+            <a class="btn btn--line" href="https://github.com/dtri2206" target="_blank" rel="noopener">GitHub</a>
+            <a class="btn btn--line" href="https://cse.buffalo.edu/~wenyaoxu/esc.html">ESC Group, University at Buffalo</a>
+            <a class="btn btn--line" href="#" data-cv hidden>CV</a>
+          </p>
+        </div>
+        <div class="slot slot--hex" id="slot-hex" aria-hidden="true"></div>
       </div>
     </section>
   </main>
 
   <footer class="foot"><div class="w">© <span id="year">2026</span> Tri Nguyen</div></footer>
 
-  <div class="peek" id="peek" aria-hidden="true"><img alt=""></div>
 
   <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="Image viewer">
     <div class="lightbox__scrim"></div>
@@ -177,7 +201,7 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js"></script>
   <script src="script.js" defer></script>
+  <script type="module" src="graphene.js"></script>
 </body>
 </html>
